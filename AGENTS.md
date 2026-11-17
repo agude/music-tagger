@@ -380,7 +380,8 @@ src/music_tagger/
   writes M4A through `rsgain`.
 - MP3 recording IDs use `UFID:http://musicbrainz.org`, the standard frame
   read by Navidrome and Picard. Readers prefer this frame and accept legacy
-  `TXXX:MusicBrainz Recording Id` and `TXXX:MusicBrainz Track Id` values.
+  `TXXX:MusicBrainz Recording Id`, `TXXX:MusicBrainz Track Id`, and
+  `TXXX:musicbrainz_trackid` values.
   Writes synchronize the standard frame and existing aliases, retaining the
   tool's Recording Id compatibility field. Clearing removes all these owned
   representations and preserves UFID frames belonging to other owners.
@@ -788,12 +789,31 @@ inspection write no log. `lyrics-batch` follows the same rule.
   | Container | How values are stored | Keys |
   | --- | --- | --- |
   | FLAC (Vorbis) | The field repeated | `ARTISTS`, `ALBUMARTISTS`, `MUSICBRAINZ_ARTISTID`, … |
-  | MP3, ID3v2.4 | One frame, values null-separated | `TXXX:ARTISTS`, `TXXX:ALBUM ARTISTS`, `TXXX:MusicBrainz Artist Id`, role frames such as `TCOM` |
+  | MP3, ID3v2.4 | One frame, values null-separated | `TXXX:ARTISTS`, `TXXX:ALBUMARTISTS`, `TXXX:MusicBrainz Artist Id`, role frames such as `TCOM` |
   | MP3, ID3v2.3 | No multi-value support | Saved as v2.4 on write, so v2.3 files are upgraded |
   | M4A | Not read | `write_tags` does not support M4A |
 
-  `TXXX:ALBUM ARTISTS` follows the spelling in the design table; it could not be checked
-  against Navidrome's mapping offline.
+  MP3 album artists go in `TXXX:ALBUMARTISTS`. Navidrome 0.64.2 ignores
+  `TXXX:ALBUM ARTISTS`, which this tool wrote before (tested on the live server,
+  2026-11-14: with only that frame, a three-person album artist showed as one
+  combined name). That frame is read only when `TXXX:ALBUMARTISTS` is absent, and
+  every write of `albumartists` removes it, so a refresh migrates the file.
+- **Other spellings Navidrome reads.** Navidrome reads several keys for one field
+  (`mappings.yaml`) and shows the first present in its own order, so a stale
+  spelling can hide the value this tool wrote. Examples from the library: a
+  leftover FLAC `TRACK=1/32` beside `TRACKNUMBER=26`, and an MP3
+  `TXXX:musicbrainz_albumid` beside `TXXX:MusicBrainz Album Id`. The aliases are
+  `_FLAC_ALIASES` (Vorbis keys, such as `TRACK`, `DISC`, `TRACKTOTAL`,
+  `DISCTOTAL`, `ALBUM ARTIST`, and `MUSICBRAINZ ALBUM ID`) and
+  `_MP3_TXXX_ALIASES` (TXXX descriptions, such as `musicbrainz_albumid` and
+  `TRACKTOTAL`) in `tags.py`. An alias is read when the field's own key is
+  absent. An alias with another value (positions compare by number, so
+  `TRACK=26/145` agrees) is recorded in `TrackTags.stale_aliases`, which saved
+  evidence and diff JSON keep. `diff` then proposes the field even when its own
+  value matches, `tag` prints each stale alias as `also KEY: old → new`, and the
+  write gives every alias the file has the new value. A clear removes them. Only
+  spellings of the same tag are aliases. `PUBLISHER`, `WRITER`, `YEAR`, and
+  `ORIGINALYEAR` mean something else and are never changed.
 - `date` (FLAC `DATE`, MP3 `TDRC`) is the original date — never overwritten
   by the MB release date. When empty, populated from the release group's
   `first_release_date`. Whipper writes the release date into `DATE` on a
@@ -803,9 +823,9 @@ inspection write no log. `lyrics-batch` follows the same rule.
   instead of `(1973)`.
 - FLAC `totaldiscs` is read from `DISCTOTAL`, else `TOTALDISCS` (whipper writes
   only `DISCTOTAL`, counting every medium of the release, DVDs included; a stale
-  `TOTALDISCS` never hides it). A write
-  also sets `DISCTOTAL` when the file has one, and a clear removes it, so the two
-  never disagree. Navidrome's `mappings.yaml` lists `disctotal` before
+  `TOTALDISCS` never hides it). `DISCTOTAL` is an alias (above): a write also
+  sets it when the file has one, and a clear removes it, so the two never
+  disagree. Navidrome's `mappings.yaml` lists `disctotal` before
   `totaldiscs`. A multi-disc album, for `rename` and `place`, is one whose
   tracks state a disc number above 1, a total above 1, or a `n/total` disc number.
 - `releasedate` (FLAC `RELEASEDATE`, MP3 `TDRL`) gets the MB release's date.

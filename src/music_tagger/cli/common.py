@@ -13,7 +13,7 @@ from typing import IO
 from ..coverart import ArtResult, EmbeddedCover
 from ..placement import PlacementPlan
 from ..tagger import AlbumResult, TrackDiff, overwrites_needing_review
-from ..tags import AlbumTags, TrackTags
+from ..tags import RETIRED_ALIAS_KEYS, AlbumTags, TagChange, TrackTags
 
 _DEFAULT_LIBRARY_ROOT = Path("/mnt/synology/media/music")
 
@@ -199,10 +199,21 @@ def _format_change_lines(diff: TrackDiff) -> list[str]:
         old = change.old_value or "(empty)"
         new = change.new_value or "(cleared)"
         lines.append(f"    {change.field}: {old} → {new}")
+        lines.extend(_stale_alias_lines(diff, change))
     for change in diff.locked_changes:
         old = change.old_value or "(empty)"
         new = change.new_value or "(cleared)"
         lines.append(f"    {change.field}: {old} (locked; release has {new})")
+    return lines
+
+
+def _stale_alias_lines(diff: TrackDiff, change: TagChange) -> list[str]:
+    """One line per other spelling of the field that the write brings in line."""
+    lines = []
+    for key, values in diff.track.stale_aliases.get(change.field, {}).items():
+        removed = key in RETIRED_ALIAS_KEYS or not change.new_value
+        target = "(removed)" if removed else change.new_value
+        lines.append(f"      also {key}: {'; '.join(values) or '(empty)'} → {target}")
     return lines
 
 

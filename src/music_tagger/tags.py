@@ -41,7 +41,13 @@ FMPS_PLAYCOUNT_OUTPUT = "FMPS_Playcount"
 FMPS_PLAYCOUNT_ALIASES = ("FMPS_Playcount", "FMPS_PlayCount", "FMPS_PLAYCOUNT")
 
 MUSICBRAINZ_UFID_OWNER = "http://musicbrainz.org"
-MP3_RECORDING_ID_DESCRIPTIONS = ("MusicBrainz Recording Id", "MusicBrainz Track Id")
+# TXXX spellings of the recording ID beside the standard UFID frame. Navidrome reads
+# musicbrainz_trackid as the recording ID too.
+MP3_RECORDING_ID_DESCRIPTIONS = (
+    "MusicBrainz Recording Id",
+    "MusicBrainz Track Id",
+    "musicbrainz_trackid",
+)
 
 # MP4 atoms, for reading only. The MP4 writes this tool makes are genre,
 # rating and play-count atoms, and lyrics; write_tags refuses the rest rather
@@ -88,7 +94,9 @@ FIELD_MAP: dict[str, tuple[str, str]] = {
     "artists": ("ARTISTS", "TXXX:ARTISTS"),
     "album": ("ALBUM", "TALB"),
     "albumartist": ("ALBUMARTIST", "TPE2"),
-    "albumartists": ("ALBUMARTISTS", "TXXX:ALBUM ARTISTS"),
+    # Navidrome reads TXXX:ALBUMARTISTS. It ignores TXXX:ALBUM ARTISTS, which this
+    # tool wrote before; a write moves that frame here (_MP3_RETIRED_TXXX).
+    "albumartists": ("ALBUMARTISTS", "TXXX:ALBUMARTISTS"),
     "tracknumber": ("TRACKNUMBER", "TRCK"),
     "discnumber": ("DISCNUMBER", "TPOS"),
     "totaltracks": ("TOTALTRACKS", "TXXX:TOTALTRACKS"),
@@ -228,6 +236,11 @@ class TrackTags:
     release_id_values: tuple[str, ...] = ()
     # A legacy MP3 recording ID needs its standard UFID and existing aliases synchronized.
     recording_id_needs_sync: bool = False
+    # Field -> {key as stored: its values} for other spellings of the field that need a
+    # write: an alias Navidrome reads whose value differs, or a retired spelling. A write
+    # of the field brings them in line, so a diff proposes that write even when the
+    # field's own value already matches.
+    stale_aliases: dict[str, dict[str, tuple[str, ...]]] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         data: dict[str, Any] = {
@@ -241,6 +254,11 @@ class TrackTags:
             data["multi"] = {name: list(values) for name, values in self.multi.items()}
         if self.recording_id_needs_sync:
             data["recording_id_needs_sync"] = True
+        if self.stale_aliases:
+            data["stale_aliases"] = {
+                name: {key: list(values) for key, values in keys.items()}
+                for name, keys in self.stale_aliases.items()
+            }
         return data
 
     @classmethod
@@ -253,6 +271,10 @@ class TrackTags:
             locked_fields=list(data.get("locked_fields", [])),
             multi={name: tuple(values) for name, values in data.get("multi", {}).items()},
             recording_id_needs_sync=bool(data.get("recording_id_needs_sync", False)),
+            stale_aliases={
+                name: {key: tuple(values) for key, values in keys.items()}
+                for name, keys in data.get("stale_aliases", {}).items()
+            },
         )
 
 
@@ -305,20 +327,118 @@ _FLAC_MAGIC = b"fLaC"
 _VORBIS_COMMENT_BLOCK = 4
 
 
-# Vorbis keys other taggers use for a field, read when the canonical key is absent.
-# whipper writes DISCTOTAL, not TOTALDISCS.
-_FLAC_ALIASES: dict[str, tuple[str, ...]] = {"totaldiscs": ("DISCTOTAL",)}
+# Other spellings of a field that Navidrome reads (resources/mappings.yaml, v0.64.2).
+# When several are present, Navidrome shows the first in its own alias order, so a
+# stale alias can hide the value this tool wrote: a leftover TRACK=1/32 beside
+# TRACKNUMBER=26, or TXXX:musicbrainz_albumid beside TXXX:MusicBrainz Album Id.
+#
+# An alias is read when the field's own key is absent. An alias holding another value
+# is stale (TrackTags.stale_aliases), and a write of the field gives every alias the
+# file has the new value; a clear removes them. Only spellings of the same tag are
+# listed: PUBLISHER, WRITER, YEAR, and ORIGINALYEAR mean something else and are never
+# changed.
+#
+# Vorbis keys. whipper writes DISCTOTAL and TRACKTOTAL; both count one disc, as
+# totaldiscs and totaltracks do.
+_FLAC_ALIASES: dict[str, tuple[str, ...]] = {
+    "tracknumber": ("TRACK",),
+    "discnumber": ("DISC", "DISK"),
+    "totaltracks": ("TRACKTOTAL",),
+    "totaldiscs": ("DISCTOTAL",),
+    "albumartist": ("ALBUM ARTIST", "ALBUM_ARTIST"),
+    "releasetype": ("MUSICBRAINZ_ALBUMTYPE",),
+    "releasestatus": ("MUSICBRAINZ_ALBUMSTATUS",),
+    "country": ("MUSICBRAINZ ALBUM RELEASE COUNTRY",),
+    "musicbrainz_artistid": ("MUSICBRAINZ ARTIST ID",),
+    "musicbrainz_albumartistid": ("MUSICBRAINZ ALBUM ARTIST ID",),
+    "musicbrainz_albumid": ("MUSICBRAINZ ALBUM ID",),
+    "musicbrainz_recordingid": ("MUSICBRAINZ TRACK ID",),
+    "musicbrainz_discid": ("MUSICBRAINZ DISC ID",),
+    "musicbrainz_workid": ("MUSICBRAINZ WORK ID",),
+    **{
+        f"musicbrainz_{role}id": (f"MUSICBRAINZ_{role.upper()}_ID",)
+        for role in (
+            "composer",
+            "lyricist",
+            "producer",
+            "engineer",
+            "mixer",
+            "remixer",
+            "conductor",
+            "performer",
+        )
+    },
+}
 # Keys read for a field, in order; the first present one wins. Navidrome and
 # ripper.read_disc_position prefer DISCTOTAL, so a stale TOTALDISCS must not hide it.
 _FLAC_READ_ORDER: dict[str, tuple[str, ...]] = {"totaldiscs": ("DISCTOTAL", "TOTALDISCS")}
+
+# MP3 TXXX descriptions, matched case-insensitively. Navidrome reads a TXXX frame under
+# its description, so TXXX:musicbrainz_albumid is the album ID to it.
+_MP3_TXXX_ALIASES: dict[str, tuple[str, ...]] = {
+    "totaltracks": ("TRACKTOTAL",),
+    "totaldiscs": ("DISCTOTAL",),
+    "releasetype": ("RELEASETYPE", "musicbrainz_albumtype"),
+    "releasestatus": ("RELEASESTATUS", "musicbrainz_albumstatus"),
+    "country": ("RELEASECOUNTRY",),
+    **{
+        f"musicbrainz_{name}id": (f"musicbrainz_{name}id",)
+        for name in (
+            "artist",
+            "albumartist",
+            "album",
+            "releasegroup",
+            "releasetrack",
+            "disc",
+            "work",
+        )
+    },
+    **{
+        f"musicbrainz_{role}id": (f"musicbrainz_{role}id", f"musicbrainz_{role}_id")
+        for role in (
+            "composer",
+            "lyricist",
+            "producer",
+            "engineer",
+            "mixer",
+            "remixer",
+            "conductor",
+            "performer",
+        )
+    },
+}
+# TXXX spellings this tool wrote before. Navidrome does not read them, so they are
+# read only when the field's own frame is absent, and a write removes them.
+_MP3_RETIRED_TXXX: dict[str, tuple[str, ...]] = {"albumartists": ("ALBUM ARTISTS",)}
+# The keys of TrackTags.stale_aliases that a write removes rather than updates.
+RETIRED_ALIAS_KEYS = frozenset(
+    f"TXXX:{desc}" for descs in _MP3_RETIRED_TXXX.values() for desc in descs
+)
+
+# Positions compare by number: TRACK=26/145 agrees with TRACKNUMBER=26.
+_POSITION_FIELDS = frozenset({"tracknumber", "discnumber"})
+
+
+def _same_alias_value(canonical: str, first: Sequence[str], second: Sequence[str]) -> bool:
+    if canonical in _POSITION_FIELDS:
+        return parse_position(first[0] if first else "") == parse_position(
+            second[0] if second else ""
+        )
+    if canonical in MULTI_VALUE_FIELDS:
+        return tuple(first) == tuple(second)
+    return (first[0] if first else "") == (second[0] if second else "")
+
+
+def _flac_read_keys(canonical: str) -> tuple[str, ...]:
+    vorbis_key = FIELD_MAP[canonical][0]
+    return _FLAC_READ_ORDER.get(canonical, (vorbis_key, *_FLAC_ALIASES.get(canonical, ())))
 
 
 def _flac_tags_from_lookup(lookup: Callable[[str], Sequence[str] | None]) -> dict[str, str]:
     """Map Vorbis comments onto FIELD_MAP names; lookup(key) returns values, first wins."""
     tags: dict[str, str] = {}
-    for canonical, (vorbis_key, _) in FIELD_MAP.items():
-        keys = _FLAC_READ_ORDER.get(canonical, (vorbis_key, *_FLAC_ALIASES.get(canonical, ())))
-        for key in keys:
+    for canonical in FIELD_MAP:
+        for key in _flac_read_keys(canonical):
             values = lookup(key)
             if values:
                 tags[canonical] = values[0]
@@ -333,10 +453,34 @@ def _read_flac_tags(audio: FLAC) -> dict[str, str]:
 def _read_flac_multi(audio: FLAC) -> dict[str, tuple[str, ...]]:
     multi: dict[str, tuple[str, ...]] = {}
     for canonical in MULTI_VALUE_FIELDS:
-        values = audio.get(FIELD_MAP[canonical][0])  # type: ignore[no-untyped-call]
-        if values:
-            multi[canonical] = tuple(str(value) for value in values)
+        for key in _flac_read_keys(canonical):
+            values = audio.get(key)  # type: ignore[no-untyped-call]
+            if values:
+                multi[canonical] = tuple(str(value) for value in values)
+                break
     return multi
+
+
+def _flac_stale_aliases(audio: FLAC) -> dict[str, dict[str, tuple[str, ...]]]:
+    """Each field's present keys whose values differ from the key it was read from."""
+    stale: dict[str, dict[str, tuple[str, ...]]] = {}
+    for canonical in _FLAC_ALIASES:
+        present = [
+            (key, tuple(str(value) for value in values))
+            for key in _flac_read_keys(canonical)
+            if (values := audio.get(key))  # type: ignore[no-untyped-call]
+        ]
+        if len(present) < 2:
+            continue
+        _, chosen = present[0]
+        differing = {
+            key: values
+            for key, values in present[1:]
+            if not _same_alias_value(canonical, values, chosen)
+        }
+        if differing:
+            stale[canonical] = differing
+    return stale
 
 
 def _parse_vorbis_comments(block: bytes) -> dict[str, list[str]]:
@@ -426,17 +570,38 @@ def _mp3_recording_id_state(audio: MP3) -> tuple[str, bool]:
     return value, needs_sync
 
 
+def _mp3_txxx_descriptions(canonical: str) -> tuple[str, ...]:
+    """The TXXX descriptions read for a field, in order: its own, aliases, retired ones."""
+    id3_key = FIELD_MAP[canonical][1]
+    if not id3_key.startswith("TXXX:"):
+        return ()
+    return (
+        id3_key[5:],
+        *_MP3_TXXX_ALIASES.get(canonical, ()),
+        *_MP3_RETIRED_TXXX.get(canonical, ()),
+    )
+
+
+def _mp3_txxx_frames(audio: MP3, canonical: str) -> list[tuple[str, Any]]:
+    """(description read, frame) for each TXXX frame of a field, in read order."""
+    assert audio.tags is not None
+    frames = audio.tags.getall("TXXX")
+    found = []
+    for desc in _mp3_txxx_descriptions(canonical):
+        found.extend((desc, frame) for frame in frames if frame.desc.casefold() == desc.casefold())
+    return found
+
+
 def _read_mp3_tags(audio: MP3) -> dict[str, str]:
     if audio.tags is None:
         return {}
     tags: dict[str, str] = {}
     for canonical, (_, id3_key) in FIELD_MAP.items():
         if id3_key.startswith("TXXX:"):
-            desc = id3_key[5:]
-            for frame in audio.tags.getall("TXXX"):
-                if frame.desc.lower() == desc.lower():
-                    tags[canonical] = frame.text[0] if frame.text else ""
-                    break
+            frames = _mp3_txxx_frames(audio, canonical)
+            if frames:
+                text = frames[0][1].text
+                tags[canonical] = text[0] if text else ""
         else:
             frame = audio.tags.get(id3_key)
             if frame:
@@ -454,15 +619,38 @@ def _read_mp3_multi(audio: MP3) -> dict[str, tuple[str, ...]]:
     for canonical in MULTI_VALUE_FIELDS:
         id3_key = FIELD_MAP[canonical][1]
         if id3_key.startswith("TXXX:"):
-            desc = id3_key[5:].lower()
-            frame = next((f for f in audio.tags.getall("TXXX") if f.desc.lower() == desc), None)
-            values = frame.text if frame is not None else []
+            frames = _mp3_txxx_frames(audio, canonical)
+            values = frames[0][1].text if frames else []
         else:
             frame = audio.tags.get(id3_key)
             values = frame.text if frame is not None else []
         if values:
             multi[canonical] = tuple(str(value) for value in values)
     return multi
+
+
+def _mp3_stale_aliases(audio: MP3) -> dict[str, dict[str, tuple[str, ...]]]:
+    """Each field's TXXX aliases whose values differ from the frame it was read from,
+    plus every retired frame, keyed by the frame's own description."""
+    stale: dict[str, dict[str, tuple[str, ...]]] = {}
+    if audio.tags is None:
+        return stale
+    for canonical in {*_MP3_TXXX_ALIASES, *_MP3_RETIRED_TXXX}:
+        frames = _mp3_txxx_frames(audio, canonical)
+        if not frames:
+            continue
+        chosen = tuple(str(value) for value in frames[0][1].text)
+        retired = {desc.casefold() for desc in _MP3_RETIRED_TXXX.get(canonical, ())}
+        differing = {}
+        for index, (desc, frame) in enumerate(frames):
+            values = tuple(str(value) for value in frame.text)
+            if desc.casefold() in retired or (
+                index > 0 and not _same_alias_value(canonical, values, chosen)
+            ):
+                differing[f"TXXX:{frame.desc}"] = values
+        if differing:
+            stale[canonical] = differing
+    return stale
 
 
 def _read_mp4_tags(audio: MP4) -> dict[str, str]:
@@ -638,14 +826,17 @@ def read_album(directory: Path) -> AlbumTags:
             continue
         multi: dict[str, tuple[str, ...]] = {}
         recording_id_needs_sync = False
+        stale_aliases: dict[str, dict[str, tuple[str, ...]]] = {}
         if isinstance(audio, FLAC):
             tags = _read_flac_tags(audio)
             multi = _read_flac_multi(audio)
+            stale_aliases = _flac_stale_aliases(audio)
             fmt = "flac"
         elif isinstance(audio, MP3):
             tags = _read_mp3_tags(audio)
             multi = _read_mp3_multi(audio)
             _, recording_id_needs_sync = _mp3_recording_id_state(audio)
+            stale_aliases = _mp3_stale_aliases(audio)
             fmt = "mp3"
         elif isinstance(audio, MP4):
             # M4A multi-values are not read: write_tags does not support M4A.
@@ -667,6 +858,7 @@ def read_album(directory: Path) -> AlbumTags:
                 multi=multi,
                 release_id_values=_read_release_id_values(audio),
                 recording_id_needs_sync=recording_id_needs_sync,
+                stale_aliases=stale_aliases,
             )
         )
     return album
@@ -709,23 +901,12 @@ def _write_mp3_tag(audio: MP3, canonical: str, value: str) -> None:
             audio.tags.add(TXXX(desc=MP3_RECORDING_ID_DESCRIPTIONS[0], text=[value]))
         return
     id3_key = FIELD_MAP[canonical][1]
+    if id3_key.startswith("TXXX:"):
+        _write_mp3_txxx(audio, canonical, (value,) if value else ())
+        return
     if value == "":
         # An empty value deletes the field: every matching frame, not an empty one.
-        if id3_key.startswith("TXXX:"):
-            desc = id3_key[5:].lower()
-            for frame in audio.tags.getall("TXXX"):
-                if frame.desc.lower() == desc:
-                    audio.tags.delall(frame.HashKey)
-        else:
-            audio.tags.delall(id3_key)
-        return
-    if id3_key.startswith("TXXX:"):
-        desc = id3_key[5:]
-        for frame in audio.tags.getall("TXXX"):
-            if frame.desc.lower() == desc.lower():
-                frame.text = [value]
-                return
-        audio.tags.add(TXXX(desc=desc, text=[value]))
+        audio.tags.delall(id3_key)
     else:
         from mutagen.id3 import Frames
 
@@ -735,12 +916,31 @@ def _write_mp3_tag(audio: MP3, canonical: str, value: str) -> None:
 
 
 def _write_flac_multi(audio: FLAC, canonical: str, values: tuple[str, ...]) -> None:
+    """Write every value, or delete the field for (). Alias keys the file already has
+    get the same values, or are deleted."""
     vorbis_key = FIELD_MAP[canonical][0]
-    if not values:
-        if vorbis_key in audio:
-            audio.pop(vorbis_key)  # type: ignore[no-untyped-call]
-        return
-    audio[vorbis_key] = list(values)
+    for key in (vorbis_key, *_FLAC_ALIASES.get(canonical, ())):
+        present = key in audio
+        if not values:
+            if present:
+                audio.pop(key)  # type: ignore[no-untyped-call]
+        elif key == vorbis_key or present:
+            audio[key] = list(values)
+
+
+def _write_mp3_txxx(audio: MP3, canonical: str, values: tuple[str, ...]) -> None:
+    """Write a TXXX field, or delete it for (). Its own frame is replaced; alias frames the
+    file already has get the same values; retired frames are removed. A clear removes all."""
+    assert audio.tags is not None
+    own = FIELD_MAP[canonical][1][5:]
+    retired = {desc.casefold() for desc in _MP3_RETIRED_TXXX.get(canonical, ())}
+    for desc, frame in _mp3_txxx_frames(audio, canonical):
+        if not values or desc == own or desc.casefold() in retired:
+            audio.tags.delall(frame.HashKey)
+        else:
+            frame.text = list(values)
+    if values:
+        audio.tags.add(TXXX(desc=own, text=list(values)))
 
 
 def _write_mp3_multi(audio: MP3, canonical: str, values: tuple[str, ...]) -> None:
@@ -750,12 +950,7 @@ def _write_mp3_multi(audio: MP3, canonical: str, values: tuple[str, ...]) -> Non
     assert audio.tags is not None
     id3_key = FIELD_MAP[canonical][1]
     if id3_key.startswith("TXXX:"):
-        desc = id3_key[5:]
-        for frame in audio.tags.getall("TXXX"):
-            if frame.desc.lower() == desc.lower():
-                audio.tags.delall(frame.HashKey)
-        if values:
-            audio.tags.add(TXXX(desc=desc, text=list(values)))
+        _write_mp3_txxx(audio, canonical, values)
         return
     from mutagen.id3 import Frames
 
@@ -803,7 +998,8 @@ class TagChange:
 def _multi_change(
     track: TrackTags, field_name: str, new_values: tuple[str, ...], fold: bool
 ) -> TagChange | None:
-    """A change for a multi-valued field, or None when the values already match in order."""
+    """A change for a multi-valued field, or None when the values already match in order
+    and no stale alias needs the write."""
     old_values = track.multi.get(field_name)
     if old_values is None:
         old_values = (track.tags[field_name],) if track.tags.get(field_name) else ()
@@ -811,7 +1007,7 @@ def _multi_change(
         same = [v.lower() for v in old_values] == [v.lower() for v in new_values]
     else:
         same = old_values == new_values
-    if same:
+    if same and field_name not in track.stale_aliases:
         return None
     return TagChange(
         field=field_name,
@@ -854,12 +1050,14 @@ def compute_diff(
             continue
         new_value = new_tags[field_name]
         old_value = track.tags.get(field_name, "")
-        if field_name in case_insensitive:
-            if old_value.lower() == new_value.lower():
-                continue
-        elif old_value == new_value and not (
+        # A stale alias needs the write even when the field's own value already matches.
+        needs_sync = field_name in track.stale_aliases or (
             field_name == "musicbrainz_recordingid" and track.recording_id_needs_sync
-        ):
+        )
+        if field_name in case_insensitive:
+            if old_value.lower() == new_value.lower() and not needs_sync:
+                continue
+        elif old_value == new_value and not needs_sync:
             continue
         if (
             not exact_values

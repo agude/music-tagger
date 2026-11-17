@@ -8,9 +8,12 @@ from music_tagger.tags import AlbumTags, TagChange, compute_diff, read_album, wr
 OWNER = "http://musicbrainz.org"
 FIRST = "e1d41239-9571-4c2c-9dde-d86bb689f0cd"
 SECOND = "7bd8a26a-951a-4a9d-ad8f-eaea79337416"
+LEGACY = {"musicbrainz recording id", "musicbrainz track id", "musicbrainz_trackid"}
 
 
-@pytest.mark.parametrize("description", ["MusicBrainz Recording Id", "MusicBrainz Track Id"])
+@pytest.mark.parametrize(
+    "description", ["MusicBrainz Recording Id", "MusicBrainz Track Id", "musicbrainz_trackid"]
+)
 def test_legacy_recording_id_migrates_once_through_saved_evidence(
     mp3_album: Path, description: str
 ) -> None:
@@ -18,7 +21,7 @@ def test_legacy_recording_id_migrates_once_through_saved_evidence(
     tags = ID3(path)
     tags.delall(f"UFID:{OWNER}")
     for frame in tags.getall("TXXX"):
-        if frame.desc.casefold() in {"musicbrainz recording id", "musicbrainz track id"}:
+        if frame.desc.casefold() in LEGACY:
             tags.delall(frame.HashKey)
     tags.add(TXXX(desc=description, text=[FIRST]))
     tags.save(path)
@@ -63,7 +66,7 @@ def test_standard_only_recording_id_needs_no_migration(mp3_album: Path) -> None:
     path = read_album(mp3_album).tracks[0].path
     tags = ID3(path)
     for frame in tags.getall("TXXX"):
-        if frame.desc.casefold() in {"musicbrainz recording id", "musicbrainz track id"}:
+        if frame.desc.casefold() in LEGACY:
             tags.delall(frame.HashKey)
     tags.add(UFID(owner=OWNER, data=FIRST.encode("ascii")))
     tags.save(path)

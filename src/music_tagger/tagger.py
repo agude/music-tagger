@@ -122,6 +122,10 @@ class TrackDiff:
             "gate_tags": {
                 name: self.track.tags[name] for name in GATE_TRACK_TAGS if self.track.tags.get(name)
             },
+            "stale_aliases": {
+                name: {key: list(values) for key, values in keys.items()}
+                for name, keys in self.track.stale_aliases.items()
+            },
         }
 
 
@@ -168,6 +172,10 @@ class AlbumResult:
                 path=Path(td["path"]),
                 tags={name: gate_tags[name] for name in GATE_TRACK_TAGS if gate_tags.get(name)},
                 format=td.get("format", ""),
+                stale_aliases={
+                    name: {key: tuple(values) for key, values in keys.items()}
+                    for name, keys in td.get("stale_aliases", {}).items()
+                },
             )
             changes = [TagChange.from_dict(c) for c in td.get("changes", [])]
             conflicts = [TagConflict.from_dict(c) for c in td.get("conflicts", [])]
