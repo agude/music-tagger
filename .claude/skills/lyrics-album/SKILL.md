@@ -38,9 +38,10 @@ record offers (synced text, plain text, or instrumental).
 
 ## 3. Judge each track
 
-A candidate is chosen only if it passes one of these rules. They match the
-automatic rule in `lyrics-batch` (`confident_choice`), with two more cases for
-judgment: other-album matches and plain text.
+The first four cases are the confident matches; they follow the automatic rule
+in `lyrics-batch` (`confident_choice`) plus other-album and plain-text matches.
+Beyond them there is no fixed rule: judge each remaining candidate from the
+evidence, as the user would.
 
 - **Synced, album matches, within 2 s:** the record matches the track's title
   and artist, its album matches, its duration is within 2 s of the audio, and
@@ -57,19 +58,21 @@ judgment: other-album matches and plain text.
   qualifies. If several plain records qualify, choose the closest duration only
   when it is at least 1 s closer than the next. Otherwise skip with the reason
   "multiple plain matches."
-- **Trimmed live track:** the user trims intro, outro, and applause from live
-  albums. A track on a live album whose audio is shorter than a record with the same
-  title and artist fits that record's plain text. The rule applies when the record
-  is 2 s to 60 s longer than the audio and the record has plain text. Choose it with
-  `--plain`, which writes a `.txt`, and with `--replace-skip` when the earlier skip
-  was "no plausible record" or "length differs from record". If several records
-  qualify, choose the closest only when it is at least 1 s closer than the next;
-  otherwise skip with the reason "multiple plain matches."
+- **Duration differs:** a record whose title, artist, and album match can still
+  carry the right words when its duration differs, in either direction. The user
+  trims intro, outro, and applause from live albums, and some files are edits or
+  merges. Decide from the evidence whether the record holds the same lyrics: the
+  album and version terms, what the difference likely comes from, and the record
+  text itself. There is no duration threshold. Use plain text, not synced text,
+  because trimming shifts every timestamp: choose it with `--plain` (writes a
+  `.txt`), and with `--replace-skip` when the earlier skip was "no plausible
+  record" or "length differs from record". When several records fit equally
+  well, skip with the reason "multiple plain matches."
 - **Version terms are material:** live, remix, remaster, mono, stereo,
   alternate, acoustic, edit, and different-album titles are not the studio
   track. "Song (Live)" does not match "Song." A record qualifies only when its
   version terms match the track's title.
-- **Skip** when no candidate passes these rules. Give the reason:
+- **Skip** when the evidence does not support any candidate. Give the reason:
   "no plausible record," "length differs from record," "multiple plain matches,"
   or the specific cause. Never choose a record that fails a rule because it is
   the closest one available.

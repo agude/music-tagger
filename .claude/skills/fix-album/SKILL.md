@@ -112,7 +112,7 @@ rerunning with added flags is safe.
 | Exit | Output | Action |
 | --- | --- | --- |
 | 0 | `Done.` | Report. |
-| 3 | `Gate: review` and the overwrites | Show the user the listed overwrites. If they approve, rerun with `--approve-overwrites`. If they reject them, the release is probably wrong: return to step 2. |
+| 3 | `Gate: review` and the overwrites | Show the user the listed overwrites with your recommendation for each, judged from the evidence and the examples in the `refresh-batch` skill's overwrite section. If they approve, rerun with `--approve-overwrites`. If an overwrite looks wrong for the album, suspect the release first: return to step 2. |
 | 4 | `Gate: blocked` and `ISRC conflict` lines | Resolve the ISRC conflicts below, then rerun. |
 | 1 | `cover image cannot be embedded` | The image is not a readable JPEG or PNG. Choose the other cover or ask the user for one. Nothing was written. |
 | 1 | `Warning: N unreadable file(s)` before `apply stopped at tag (exit 1)` | An audio file could not be read. Nothing was written. Report it, and record the skip with the file names as the reason: `checklist skip "<album-dir>" --reason "<reason>"`. |

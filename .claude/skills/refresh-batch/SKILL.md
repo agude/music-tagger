@@ -52,8 +52,11 @@ with partly blank release IDs (see `AGENTS.md`, `scan`).
 
 ## Review-gate overwrite decisions
 
-The user's standing decisions for `Gate: review` overwrites. Protect a kept
-value with `lock`, so later runs do not propose it again.
+How the user decided `Gate: review` overwrites during the 2026 refresh. These
+are worked examples of his judgment, not rules: decide each overwrite from the
+evidence for that album (how Navidrome groups it, what the credit should say,
+whether the release is right), and ask when the evidence does not point one
+way. Protect a kept value with `lock`, so later runs do not propose it again.
 
 1. **Album artist.** Keep the existing value when the MusicBrainz change
    would split the album from the artist's other albums in Navidrome
@@ -73,4 +76,4 @@ value with `lock`, so later runs do not propose it again.
    (The Killers `(abridged)`), album titles with series prefixes, and
    `&`/`and` or curly-apostrophe changes on single-album artists.
 
-Ask the user about an overwrite these rules do not cover.
+Ask the user about an overwrite the evidence does not settle.
