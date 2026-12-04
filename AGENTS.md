@@ -18,7 +18,11 @@ Key CLI subcommands, driven by Claude Code in conversation:
    <text> | reopen (<dir> | --matching <text>)` reads and updates it
    (default file `$MUSIC_TAGGER_CHECKLIST`, else
    `~/Projects/music-tagger/checklist.md`). Never edit the checklist by
-   hand.
+   hand. `scan` drops blank `MUSICBRAINZ_ALBUMID` values before it
+   classifies an album, so an album with one release ID on some tracks and
+   none on the others is `ok` under `--all` and absent from the default
+   scan. Before a bulk refresh against existing releases, check that every
+   audio file is readable and carries the same release ID.
 
 2. `uv run music-tagger candidates <album-dir>` — reads audio file tags and
    durations, searches MusicBrainz for CD releases, and prints every
@@ -64,7 +68,9 @@ Key CLI subcommands, driven by Claude Code in conversation:
    own argument; they are written as separate tag values, never as one
    delimited string. Omit them to show the current genres. Use `--add` and
    `--remove` to edit incrementally without restating the rest,
-   `genre --list` to scan the library for all genres in use, and
+   `genre --list` to scan the library for all genres in use (it counts each
+   stored value as written, so one value `Pop Rock; Y2K Rock` counts as one
+   genre, while Navidrome splits it on `;`, `/`, and `,`), and
    `genre --artist "<name>"` to show the genres on each of that artist's
    album directories (`<root>/<artist>/<album>`) with a count per genre.
    Artist matching ignores case, a leading "The", and punctuation; a miss
@@ -90,6 +96,18 @@ Key CLI subcommands, driven by Claude Code in conversation:
    writing. Use `--skip-existing` to skip files already tagged. Use
    `--track-only` when the directory holds files from more than one album: it
    writes each file's track gain and leaves album tags alone.
+   rsgain writes `REPLAYGAIN_TRACK_GAIN`, `REPLAYGAIN_TRACK_PEAK`,
+   `REPLAYGAIN_ALBUM_GAIN`, and `REPLAYGAIN_ALBUM_PEAK` as Vorbis comments,
+   MP3 `TXXX` frames, or M4A `----:com.apple.iTunes:` atoms; Navidrome
+   reads the uppercase names. Run it on one album directory at a time. On a
+   parent directory `rsgain easy` recurses and treats each leaf directory as
+   an album, but the printed track count covers only files directly in the
+   given directory, and one failing album stops the rest. An rsgain
+   segfault on an album usually means a corrupt file (the cause on a corrupt
+   AAC album): check with `ffmpeg -v error -i FILE -f null -`. Do not remux
+   with `ffmpeg -c copy` to stop the crash; the copy keeps the damaged
+   frames. Do not pass `--skip-existing` when replacing old ReplayGain 1
+   values.
    Requires system package: `rsgain`.
 
 6. `uv run music-tagger rename <album-dir> [--dry-run]` — renames audio
@@ -314,6 +332,64 @@ Processing the library is staged album by album across sessions:
 - Change log: `~/Projects/music-tagger/changes.log`
 - Library root: `/mnt/synology/media/music`
 
+## Library refresh batches
+
+A refresh batch retags many library albums against the release already on
+each album, from `batch-dry-run` diffs. Batch state and evidence live under
+`notes/library-refresh-state/` (gitignored). Each batch runs in this order:
+preview, operator review, Navidrome snapshot, restore-point check, preflight,
+write, second pass, rescan, file audit, Navidrome check.
+
+- **Restore point.** The NAS snapshots the media share hourly
+  (`/mnt/synology/media/#snapshot/GMT-08-YYYY.MM.DD-HH.MM.SS/music/...`);
+  that is the restore point, and batches make no backup copies. Start a
+  batch only after a snapshot that holds the files' current state: every
+  album file must predate the latest snapshot and match its snapshot copy
+  by size and mtime.
+- **Preflight.** A fresh diff must equal the approved diff. Use
+  `--keep-existing-credits` on every preview and write. A known
+  `unverified` ISRC warning (MusicBrainz lists no code) may pass only after
+  confirming that the diff preserves every existing code. A new warning or
+  an ISRC conflict stops the batch.
+- **Second pass.** Re-diff each album after writing; it must show zero
+  changes. After a write to a redirected (merged) release, `batch-dry-run`
+  reports `identity_drift` against the inventory's old ID, so run `read`
+  and `diff` against the approved release snapshot instead.
+- **File audit.** Read the live library paths, not a backup: a
+  backup-against-backup comparison once passed falsely. Audit each format
+  explicitly. Whole-file hashes prove only the initial copy; after a
+  retag, compare audio payloads, embedded pictures, and unowned metadata
+  against the pre-write state, and account for each intended tag change.
+  For MP3, separate the encoded audio, ID3 frames, the ID3v1 footer, and any
+  APE tag. Compare performers per person and role set, not as raw strings.
+- **Navidrome check.** Song and album IDs, ratings, favorites, play counts,
+  and timestamps must survive. A redirected release re-keys the album ID;
+  album ratings carry over. New listens during a batch are not lost
+  statistics.
+
+### Review-gate overwrite decisions
+
+The user's standing decisions for `Gate: review` overwrites. A kept value
+is protected with `lock`, so later runs do not propose it again.
+
+1. **Album artist.** Keep the existing value when the MusicBrainz change
+   would split the album from the artist's other albums in Navidrome
+   (Navidrome groups album artists by exact name, ignoring case), would move
+   Various Artists to a named credit, or would add performers to a composer
+   credit (`Bach; Kimiko Ishizaka`). Apply it when the album is the only
+   one under its artist, and for clear corrections (Bach to Pachelbel on
+   *Lifescapes: Pachelbel*).
+2. **Track-artist guest credits.** Apply MusicBrainz wording and added
+   guests. Keep the existing value when MusicBrainz would drop a named
+   guest (`Frank Sinatra and Bono` to `Frank Sinatra`).
+3. **Classical and cast track artists.** Apply when the new value names
+   performers or a Latin-script composer form. Keep the existing value when
+   the new one puts a composer where a performer belongs, is a placeholder
+   (`[no artist]`, `[traditional]`, `[theater]`), or is a Cyrillic name.
+4. **Apply** release-date-rule dates, release titles that match the files
+   (The Killers `(abridged)`), album titles with series prefixes, and
+   `&`/`and` or curly-apostrophe changes on single-album artists.
+
 ## Matching rules
 
 - Track count must match (except partial albums / singles).
@@ -348,7 +424,7 @@ Processing the library is staged album by album across sessions:
 ```
 src/music_tagger/
 ├── tags.py          # Read FLAC, MP3, and M4A tags; write FLAC and MP3 via mutagen
-├── fileio.py        # Atomic file replacement: temp file, fsync, rename
+├── fileio.py        # Atomic file replacement: temp file, fsync, rename (breaks hard links)
 ├── musicbrainz.py   # MB API client with 1 req/sec rate limiting
 ├── tagger.py        # Orchestration: search → diff → write
 ├── cue.py           # Keep CUE FILE lines in step with renamed audio
@@ -426,7 +502,8 @@ src/music_tagger/
   decoded (Pillow `load()`) before anything is written; a truncated or corrupt
   JPEG or PNG is refused, and an existing cover is kept. The new cover is
   written atomically and keeps the mode a plain write would give. `art --embed`
-  embeds `embeddable_cover()`: a valid JPEG that fits unchanged; a PNG, or a JPEG over
+  deletes every embedded picture in each FLAC and MP3 file, back covers
+  included, then embeds one front cover (picture type 3), `embeddable_cover()`: a valid JPEG that fits unchanged; a PNG, or a JPEG over
   `MAX_EMBEDDED_BYTES`, re-encoded as quality-95 4:4:4 JPEG (Pillow) and
   downscaled until it fits. A FLAC picture block has a 24-bit length, so an
   18.6 MB PNG raised `mutagen.flac.error: block is too long to write`.
@@ -532,6 +609,10 @@ Recovery limits:
   moved to `stats.json.invalid`, not rotated, so `stats.json.previous` keeps
   the last valid snapshot. A read error (for example a transient NAS failure)
   refuses the export and changes nothing.
+- `nd ratings` overwrites `ratings.json` in place and keeps no `.previous`.
+  `nd set-rating --from ratings.json` is the restore path, so a bad export
+  followed by a lost Navidrome database loses both. NAS snapshots hold the
+  only older copies; copy the file aside before an export when it matters.
 - `write-stats` cannot restore the snapshot to Navidrome. `nd set-rating`
   reads only the legacy `ratings.json`, and play counts are never written
   back to Navidrome.
@@ -598,7 +679,8 @@ until `--embed --replace` runs again.
   reported separately), M4A `©lyr`.
 - Sidecars: `<audio-stem>.lrc` (synchronized) and `<audio-stem>.txt` (plain),
   matched by exact basename, including the disc prefix and Unicode. Other
-  `.txt` files in the album are never lyric sidecars.
+  `.txt` files in the album are never lyric sidecars. `rename` and `place`
+  give each sidecar its audio file's new name.
 - Each source is `synchronized`, `plain`, `empty`, or `malformed`. Malformed
   means: not UTF-8 (a BOM is accepted), a timestamp out of range, or a sidecar
   whose content does not match its extension (untimed text in `.lrc`, timed
@@ -779,9 +861,9 @@ inspection write no log. `lyrics-batch` follows the same rule.
   extensions (release notes for v0.63.0). A test on the live server returned
   synchronized lines for tracks whose lyrics come from another source, but not
   yet for a sidecar: the sidecar entry was not reachable through the API.
-- Symfonium displays the sidecar lyrics on the live library (confirmed by the
-  user, 2026-11-03). Feishin is not tested. Offline behavior is not verified.
-  Do not claim offline lyrics until B6 records a result.
+- Symfonium and Feishin display `.lrc` and `.txt` sidecar lyrics from the
+  live library, including offline (confirmed by the user: Symfonium
+  2026-11-03, Feishin offline 2026-11-06). This closes B6.
 
 ## Tag mapping details
 
@@ -912,6 +994,15 @@ longer list.
   reached `replaygain.py` (fine — `rsgain` supports M4A) and `embed_cover_art`
   (skips M4A, no `covr` support). Anything that globs the shared constant
   inherits the new format whether or not it can handle it.
+- **mutagen raises on a corrupt file.** `mutagen.File` raises
+  `FLACNoHeaderError` (a `MutagenError`) for a corrupt `.flac` instead of
+  returning `None`, so readers catch `MutagenError`.
+- **mutagen resolves numeric ID3 genres.** A `TCON` of `(17)` reads as
+  `Rock`.
+- **`metaflac --import-picture-from` appends** a picture block. For a hand
+  fix, remove the old blocks first:
+  `metaflac --remove --block-type=PICTURE file.flac`. `art --embed` already
+  replaces them.
 
 ## Never return an empty change list for an unhandled case
 
@@ -948,6 +1039,9 @@ output. `write_tags` raising `NotImplementedError` for M4A is the pattern.
   `lock`, `unlock`, and `copy` write their summary from a `finally` with the
   count done so far (`art` adds a `Failed:` line). `rename` reverts a failed
   rename, so it logs nothing; if a revert itself fails, it logs what is on disk.
+- **Keep control files out of album directories.** Plans, evidence JSON,
+  and diff files go outside the album and the library: an early rip copied
+  its evidence and plan JSON into the library with the audio.
 - `scan` and `candidates` are read-only. Safe to run directly against the
   live library.
   An audio file that cannot be read is listed in `AlbumTags.unreadable` and
@@ -980,7 +1074,9 @@ hashing fresh each call.
 
 **The CLI does not load `.env` itself.** Only the `just` recipes do
 (`set dotenv-load := true`), so a bare `music-tagger nd ratings` fails with
-"Set NAVIDROME_URL…". Use the recipes.
+"Set NAVIDROME_URL…". Use the recipes. For a command without a recipe,
+`just --command uv run music-tagger nd rescan` runs it with `.env` loaded
+and prints no credentials.
 
 ## Operations
 

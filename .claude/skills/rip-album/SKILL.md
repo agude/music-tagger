@@ -85,6 +85,12 @@ them.
 | 1 | `whipper failed` | Whipper found no release for the disc ID. Run step 1 if it was skipped, then use its command. |
 | Other | Rip failed | Report the error and stop. |
 
+A damaged disc can stall cd-paranoia on one track for 20 minutes or more,
+even after a normal TOC read. When a track makes no progress for that long,
+stop the rip and report it; a retry usually stalls at the same place. When
+whipper aborts because one track gave different checksums on every
+attempt, the disc is likely rotted: report it and stop.
+
 **Multi-disc albums.** `rip` names tracks `D-NN. Title` when the release
 has several discs and ends with `Disc N of M verified; safe to eject.` and
 `Next: insert disc N+1, then run: ...`. Tell the user to swap discs, then run
