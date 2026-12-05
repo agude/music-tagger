@@ -241,6 +241,8 @@ class TrackTags:
     # of the field brings them in line, so a diff proposes that write even when the
     # field's own value already matches.
     stale_aliases: dict[str, dict[str, tuple[str, ...]]] = field(default_factory=dict)
+    # None when absent or not inspected, False when present but unreadable.
+    embedded_front_art: bool | None = None
 
     def to_dict(self) -> dict[str, Any]:
         data: dict[str, Any] = {
@@ -809,7 +811,7 @@ def audio_files(directory: Path) -> list[Path]:
     return list_audio(directory).files
 
 
-def read_album(directory: Path) -> AlbumTags:
+def read_album(directory: Path, *, inspect_artwork: bool = False) -> AlbumTags:
     """Read tags from all audio files in a directory."""
     album = AlbumTags(directory=directory)
     listing = list_audio(directory)
@@ -859,9 +861,24 @@ def read_album(directory: Path) -> AlbumTags:
                 release_id_values=_read_release_id_values(audio),
                 recording_id_needs_sync=recording_id_needs_sync,
                 stale_aliases=stale_aliases,
+                embedded_front_art=_embedded_front_art(audio) if inspect_artwork else None,
             )
         )
     return album
+
+
+def _embedded_front_art(audio: FLAC | MP3 | MP4) -> bool | None:
+    from .coverart import is_readable_cover
+
+    if isinstance(audio, FLAC):
+        pictures = [p.data for p in audio.pictures if p.type == 3]
+    elif isinstance(audio, MP3):
+        pictures = [p.data for p in audio.tags.getall("APIC") if p.type == 3] if audio.tags else []
+    else:
+        pictures = audio.tags.get("covr", []) if audio.tags else []
+    if not pictures:
+        return None
+    return any(is_readable_cover(picture) for picture in pictures)
 
 
 def _write_flac_tag(audio: FLAC, canonical: str, value: str) -> None:

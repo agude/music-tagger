@@ -10,7 +10,7 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
-from .fileio import atomic_write_text
+from .fileio import atomic_write_bytes
 
 _FILE_LINE = re.compile(r'^(\s*FILE\s+")([^"]+)(".*)$')
 # CUE sheets are usually UTF-8 but older rippers wrote Latin-1;
@@ -30,15 +30,20 @@ def rewrite_cue_references(album_dir: Path, renames: Mapping[str, str]) -> list[
     """
     changed: list[Path] = []
     for cue in cue_sheets(album_dir):
-        with open(cue, encoding=_ENCODING, errors=_ERRORS, newline="") as f:
-            lines = f.read().splitlines(keepends=True)
-
-        rewritten = [_rewrite_line(line, renames) for line in lines]
-        if rewritten == lines:
+        rewritten = cue_with_renamed_files(cue, renames)
+        if rewritten is None:
             continue
-        atomic_write_text(cue, "".join(rewritten), encoding=_ENCODING, errors=_ERRORS)
+        atomic_write_bytes(cue, rewritten)
         changed.append(cue)
     return changed
+
+
+def cue_with_renamed_files(cue: Path, renames: Mapping[str, str]) -> bytes | None:
+    """Return updated CUE bytes, preserving encoding and line endings."""
+    original = cue.read_bytes()
+    lines = original.decode(_ENCODING, _ERRORS).splitlines(keepends=True)
+    rewritten = "".join(_rewrite_line(line, renames) for line in lines).encode(_ENCODING, _ERRORS)
+    return rewritten if rewritten != original else None
 
 
 def missing_cue_references(album_dir: Path) -> list[tuple[Path, str]]:

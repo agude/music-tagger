@@ -71,6 +71,13 @@ def sanitize_name(name: str, budget: int = MAX_NAME_BYTES) -> str:
     return name or "_"
 
 
+def album_path(root: Path, artist: str, album: str, year: str = "") -> Path:
+    """Build the standard artist and album directory path."""
+    year_suffix = f" ({year})" if year else ""
+    budget = MAX_NAME_BYTES - len(year_suffix.encode("utf-8"))
+    return root / sanitize_name(artist) / (sanitize_name(album, budget) + year_suffix)
+
+
 @dataclass
 class FileMapping:
     source: Path
@@ -121,6 +128,14 @@ _NON_AUDIO_EXTENSIONS = {
 # /mnt/synology/media/music/playlists, which is where Navidrome reads them.
 
 
+def album_sidecars(directory: Path) -> list[Path]:
+    return [
+        path
+        for path in sorted(directory.iterdir())
+        if path.suffix.lower() in _NON_AUDIO_EXTENSIONS and path.is_file()
+    ]
+
+
 def compute_placement(
     album: AlbumTags,
     root: Path = DEFAULT_LIBRARY_ROOT,
@@ -133,16 +148,13 @@ def compute_placement(
     `artist_dir` and `album_dir` replace the directory names computed from
     the tags; they are sanitized the same way.
     """
-    artist_name = sanitize_name(artist_dir or album.artist or "Unknown Artist")
+    artist_name = artist_dir or album.artist or "Unknown Artist"
     if album_dir:
-        album_dir_name = sanitize_name(album_dir)
+        destination = root / sanitize_name(artist_name) / sanitize_name(album_dir)
     else:
-        year = _extract_year(album)
-        year_suffix = f" ({year})" if year else ""
-        budget = MAX_NAME_BYTES - len(year_suffix.encode("utf-8"))
-        safe = sanitize_name(album.album or "Unknown Album", budget=budget)
-        album_dir_name = safe + year_suffix
-    destination = root / artist_name / album_dir_name
+        destination = album_path(
+            root, artist_name, album.album or "Unknown Album", _extract_year(album)
+        )
 
     multi_disc = is_multi_disc(album)
     mappings: list[FileMapping] = []
@@ -159,15 +171,14 @@ def compute_placement(
             mappings.append(FileMapping(source=sidecar, dest=destination / dest_name))
 
     if include_non_audio and album.directory.is_dir():
-        for f in sorted(album.directory.iterdir()):
+        for f in album_sidecars(album.directory):
             if f in claimed:
                 continue
-            if f.is_file() and f.suffix.lower() in _NON_AUDIO_EXTENSIONS:
-                # Whipper names these after the disc title, which can hold
-                # characters (such as ":") that the NAS share mangles.
-                budget = MAX_NAME_BYTES - len(f.suffix.encode("utf-8"))
-                dest_name = sanitize_name(f.stem, budget=budget) + f.suffix
-                mappings.append(FileMapping(source=f, dest=destination / dest_name))
+            # Whipper names these after the disc title, which can hold
+            # characters (such as ":") that the NAS share mangles.
+            budget = MAX_NAME_BYTES - len(f.suffix.encode("utf-8"))
+            dest_name = sanitize_name(f.stem, budget=budget) + f.suffix
+            mappings.append(FileMapping(source=f, dest=destination / dest_name))
 
     conflicts = find_destination_conflicts(mappings)
     if conflicts:

@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import secrets
 import sys
 import tempfile
 from collections import Counter
@@ -27,6 +26,7 @@ from ..coverart import (
     use_local_cover,
 )
 from ..cue import missing_cue_references, rewrite_cue_references
+from ..fileio import RenameFailedError, move_files
 from ..lyrics import lyric_sidecars
 from ..placement import (
     FileMapping,
@@ -855,7 +855,7 @@ def _rename(argv: list[str] | None = None) -> None:
     audio_pairs = [(track.path, new_path) for track, _, new_path, _ in plan]
     sidecar_pairs = [pair for _, _, _, moves in plan for pair in moves]
     try:
-        _two_phase_rename(pairs)
+        move_files(pairs)
     except RenameFailedError as error:
         # A normal revert leaves nothing renamed and nothing logged. If a revert
         # itself failed, report where each stranded file is and log the ones that
@@ -908,11 +908,6 @@ def _rename(argv: list[str] | None = None) -> None:
         _write_rename_log(log_path, album, renames, cues, sidecar_renames, disc_renames)
 
 
-def _path_key(path: Path) -> tuple[Path, str]:
-    """A path's identity within its directory, case-insensitive as the NAS share is."""
-    return (path.parent, path.name.casefold())
-
-
 def _is_same_file(a: Path, b: Path) -> bool:
     """True when both paths name one file. Falls back to a case-insensitive name match
     when the file system cannot answer (the target does not exist, or is missing)."""
@@ -920,65 +915,6 @@ def _is_same_file(a: Path, b: Path) -> bool:
         return os.path.samefile(a, b)
     except OSError:
         return a.parent == b.parent and a.name.casefold() == b.name.casefold()
-
-
-class RenameFailedError(OSError):
-    """A rename failed. `stranded` lists each file the revert could not move back.
-
-    Each entry is (original path, path the file has now, the revert's error text).
-    An empty list means the revert restored every file.
-    """
-
-    def __init__(self, cause: OSError, stranded: list[tuple[Path, Path, str]]) -> None:
-        super().__init__(str(cause))
-        self.cause = cause
-        self.stranded = stranded
-
-
-def _two_phase_rename(pairs: list[tuple[Path, Path]]) -> None:
-    """Rename each source to its target, so that sources may trade names.
-
-    Phase 1 moves every source to a unique temporary name in its own directory;
-    phase 2 moves each temporary name to its target. If a step fails, the renames
-    already made are reverted and RenameFailedError is raised, naming any file the
-    revert could not restore.
-    """
-    staged: list[tuple[Path, Path, Path]] = []  # (source, temporary, target)
-    finished: list[tuple[Path, Path, Path]] = []
-    try:
-        for source, target in pairs:
-            temporary = source.with_name(f".{source.name}.{secrets.token_hex(4)}.tmp")
-            source.rename(temporary)
-            staged.append((source, temporary, target))
-        for item in staged:
-            _, temporary, target = item
-            temporary.rename(target)
-            finished.append(item)
-    except OSError as cause:
-        stranded: list[tuple[Path, Path, str]] = []
-        at_target: set[Path] = set()
-        # The source whose stranded file sits at each occupied path, by path key.
-        held: dict[tuple[Path, str], Path] = {}
-        for source, temporary, target in reversed(finished):
-            try:
-                target.rename(temporary)
-            except OSError as error:
-                stranded.append((source, target, str(error)))
-                at_target.add(source)
-                held[_path_key(target)] = source
-        for source, temporary, _ in reversed(staged):
-            if source in at_target:
-                continue
-            holder = held.get(_path_key(source))
-            if holder is not None:
-                # Renaming onto this path would replace the stranded file that sits there.
-                stranded.append((source, temporary, f"{source.name} is held by {holder.name}"))
-                continue
-            try:
-                temporary.rename(source)
-            except OSError as error:
-                stranded.append((source, temporary, str(error)))
-        raise RenameFailedError(cause, stranded) from cause
 
 
 def _update_cue_sheets(album_dir: Path, renames: dict[str, str]) -> list[Path]:

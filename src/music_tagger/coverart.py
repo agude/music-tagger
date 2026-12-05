@@ -78,6 +78,18 @@ def find_cover(album_dir: Path) -> Path | None:
     return None
 
 
+def is_folder_cover(path: Path) -> bool:
+    return path.stem.casefold() == COVER_STEM and path.suffix.casefold() in _COVER_SUFFIXES
+
+
+def is_readable_cover(data: bytes) -> bool:
+    try:
+        _validate_image("cover", data)
+    except UnsupportedImageError:
+        return False
+    return True
+
+
 def _validate_image(label: str, data: bytes) -> None:
     """Decode the image fully, so truncated or corrupt data is refused before any write."""
     from PIL import Image, UnidentifiedImageError

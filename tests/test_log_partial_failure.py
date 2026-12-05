@@ -296,7 +296,7 @@ class TestRenameSwapRollbackKeepsEveryFile:
 
 class TestRenameCaseVariantHeld:
     def test_source_matching_a_stranded_path_in_case_is_held(self, tmp_path: Path) -> None:
-        from music_tagger.cli.library import RenameFailedError, _two_phase_rename
+        from music_tagger.fileio import RenameFailedError, move_files
 
         alpha = tmp_path / "a.flac"
         beta = tmp_path / "B.flac"
@@ -316,7 +316,7 @@ class TestRenameCaseVariantHeld:
             patch.object(Path, "rename", fail_onto_a_and_revert_onto_b),
             pytest.raises(RenameFailedError) as error,
         ):
-            _two_phase_rename([(alpha, tmp_path / "b.flac"), (beta, alpha)])
+            move_files([(alpha, tmp_path / "b.flac"), (beta, alpha)])
 
         held = [entry for entry in error.value.stranded if entry[0] == beta]
         assert len(held) == 1
