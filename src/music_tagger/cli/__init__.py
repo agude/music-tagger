@@ -7,6 +7,7 @@ import sys
 from collections.abc import Callable
 
 from .batch_dry_run import _batch_dry_run
+from .cleanup_cmd import _cleanup
 from .library import _art, _checklist, _copy, _genre, _path_for, _place, _rename, _replaygain, _scan
 from .lyrics_cmd import _lyrics, _lyrics_batch, _lyrics_decide
 from .ratings import _write_ratings, _write_stats
@@ -43,6 +44,7 @@ def _register_commands() -> dict[str, tuple[str, Callable[[list[str] | None], No
         "art": ("Fetch or install cover art for an album.", _art),
         "nd": ("Navidrome commands.", _nd),
         "scan": ("Generate a checklist of albums needing attention.", _scan),
+        "cleanup": ("Preview or apply tag-based library moves and check artwork.", _cleanup),
         "checklist": ("Show the next album, or mark one done, skipped, or reopened.", _checklist),
         "candidates": ("Show MusicBrainz candidates for an album.", _print_candidates),
         "tag": ("Apply tags from a chosen MusicBrainz release.", _tag),

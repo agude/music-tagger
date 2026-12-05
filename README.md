@@ -88,6 +88,34 @@ uv run music-tagger tag "/path/to/music/Artist/Album (Year)" \
     --release-id <uuid> --log changes.log
 ```
 
+## Library cleanup
+
+Preview moves and artwork findings with `cleanup`. Save the preview outside the library
+when you want to apply it after review.
+
+```bash
+uv run music-tagger cleanup /path/to/music -o /tmp/music-cleanup.json
+uv run music-tagger cleanup /path/to/music --apply /tmp/music-cleanup.json
+```
+
+The destination is `Album Artist/Album (Year)/NN. Title.ext`. Cleanup takes the first
+available year from `ORIGINALDATE`, `DATE`, then `RELEASEDATE`. It omits the year when
+none of those tags gives one.
+Multi-disc albums use `D-NN. Title.ext`. The preview lists exact paths for audio, lyric
+sidecars, and album files such as covers, CUE sheets, and rip logs. Moves update CUE
+references for the renamed tracks and leave playlists and unrecognized files in place.
+
+Apply checks the saved preview against a fresh read and moves eligible albums. It holds
+groups with inconsistent tags, duplicate positions, destination collisions, case-only
+directory differences, or competing covers from different folders. Joining folders
+requires a shared MusicBrainz release ID. Missing or unreadable artwork appears in the
+preview. Cleanup preserves audio and tags, so splits caused by tags need a separate fix.
+
+Pass `--select FILE` with `--apply` to apply only the reviewed album destinations listed
+in `FILE`, a JSON array of absolute paths from the plan. The command rechecks each
+selected album before moving files. Pass `--log FILE` to append completed moves to a
+JSON Lines log outside the library.
+
 ## Ratings and play counts
 
 Navidrome is the source of truth. Export a snapshot, then write it into the

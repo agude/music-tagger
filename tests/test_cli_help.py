@@ -39,6 +39,7 @@ HELP_CASES: list[list[str]] = [
     ["nd", "stats", "--help"],
     ["nd", "set-rating", "--help"],
     ["scan", "--help"],
+    ["cleanup", "--help"],
     ["checklist", "--help"],
     ["candidates", "--help"],
     ["tag", "--help"],

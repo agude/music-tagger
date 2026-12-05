@@ -274,6 +274,15 @@ Key CLI subcommands, driven by Claude Code in conversation:
     fields stay with their dedicated commands. Changes append to the standard
     change log unless `--log FILE` or `--no-log` is passed.
 
+17. `uv run music-tagger cleanup <library-root> [-o PLAN | --apply PLAN]`
+    — previews track moves based on album artist, album, the year from
+    `ORIGINALDATE`, `DATE`, or `RELEASEDATE` in that order, disc/track number,
+    and title. Preview also reports artwork and tag
+    disagreements. Save the plan outside the library, review it, then pass it
+    to `--apply` to move eligible tracks and sidecars. Apply rechecks the preview
+    and rewrites CUE references for renamed tracks. See README for the naming
+    rules and review conditions.
+
 ## Library workflow
 
 **For ripping a new CD**, use the `rip-album` skill: `identify` (attach the
