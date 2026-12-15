@@ -14,6 +14,7 @@ from .ratings import _write_ratings, _write_stats
 from .rip import _identify, _rip, _toc
 from .services import _mb, _nd
 from .tagging import (
+    _ape,
     _apply,
     _diff,
     _edit_tags,
@@ -37,6 +38,7 @@ def _register_commands() -> dict[str, tuple[str, Callable[[list[str] | None], No
         "diff": ("Compute tag diff against a MusicBrainz release.", _diff),
         "write-tags": ("Apply tag changes from a diff JSON.", _write_tags),
         "edit-tags": ("Set or clear selected metadata fields on one audio file.", _edit_tags),
+        "ape": ("Show or clean the APEv2 tags on an album's MP3 files.", _ape),
         "write-ratings": ("Write rating tags to audio files.", _write_ratings),
         "write-stats": ("Write ratings and play counts from a snapshot.", _write_stats),
         "path-for": ("Compute library destination paths.", _path_for),

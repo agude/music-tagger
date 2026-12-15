@@ -9,6 +9,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..ape import ApeItem, clean_ape, read_ape
 from ..coverart import UnsupportedImageError, embeddable_cover, find_cover
 from ..musicbrainz import MBRelease, MusicBrainzClient
 from ..tagger import (
@@ -33,6 +34,7 @@ from ..tags import (
     AlbumTags,
     TagChange,
     TrackTags,
+    audio_files,
     compute_diff,
     disc_number,
     parse_position,
@@ -369,6 +371,79 @@ def _edit_tags(argv: list[str] | None = None) -> None:
         print(f"Updated {count} track(s)." if args.all else f"Updated {tracks[0].path.name}.")
     else:
         print("No tag changes to apply.")
+
+
+def _ape(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        prog="music-tagger ape",
+        description="Show the APEv2 tags on an album's MP3 files, or remove the items that "
+        "duplicate ID3. Cleaning keeps mp3gain's MP3GAIN_* undo items.",
+    )
+    parser.add_argument("path", type=Path, help="Album directory.")
+    parser.add_argument(
+        "--clean", action="store_true", help="Remove every APEv2 item except MP3GAIN_*."
+    )
+    parser.add_argument("--dry-run", action="store_true", help="With --clean, write nothing.")
+    _add_log_arguments(parser)
+    args = parser.parse_args(argv)
+    if args.dry_run and not args.clean:
+        parser.error("--dry-run requires --clean")
+
+    album_dir = args.path.resolve()
+    if not album_dir.is_dir():
+        print(f"Error: {album_dir} is not a directory.", file=sys.stderr)
+        sys.exit(1)
+    mp3s = [path for path in audio_files(album_dir) if path.suffix.lower() == ".mp3"]
+    tagged: list[tuple[Path, list[ApeItem]]] = []
+    for path in mp3s:
+        items = read_ape(path)
+        if items is not None:
+            tagged.append((path, items))
+    if not tagged:
+        print(f"No APEv2 tags in {len(mp3s)} MP3 file(s).")
+        return
+
+    for path, items in tagged:
+        print(f"  {path.name}:")
+        for item in items:
+            mark = "" if not args.clean else ("  (keep)" if item.kept else "  (remove)")
+            print(f"    {item.key} = {item.value}{mark}")
+    if not args.clean:
+        return
+    if args.dry_run:
+        count = sum(not item.kept for _, items in tagged for item in items)
+        print(f"(dry run — would remove {count} item(s); nothing written)")
+        return
+
+    timestamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
+    header = [
+        f"## APEv2 cleanup: {album_dir.name}",
+        "",
+        f"- **Date:** {timestamp}",
+        f"- **Directory:** {album_dir}",
+        "",
+    ]
+    log = _BatchLog(_log_path(args), header)
+    removed_total = files = 0
+    try:
+        for path, _ in tagged:
+            removed = clean_ape(path)
+            if not removed:
+                continue
+            files += 1
+            removed_total += len(removed)
+            log.add(f"  {path.name}:")
+            for item in removed:
+                log.add(f"    removed APEv2 {item.key} = {item.value}")
+    except OSError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        sys.exit(1)
+    finally:
+        log.close()
+    if removed_total:
+        print(f"Removed {removed_total} APEv2 item(s) from {files} file(s).")
+    else:
+        print("No APEv2 items to remove.")
 
 
 def _manual_tag_changes(

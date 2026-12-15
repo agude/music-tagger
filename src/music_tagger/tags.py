@@ -18,7 +18,7 @@ from typing import Any, BinaryIO
 from mutagen import File as MutagenFile
 from mutagen import MutagenError
 from mutagen.flac import FLAC, Picture
-from mutagen.id3 import APIC, ID3, POPM, TCON, TXXX, UFID
+from mutagen.id3 import APIC, COMM, ID3, POPM, TCON, TXXX, UFID, WOAR
 from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4
 
@@ -177,6 +177,11 @@ FIELD_MAP: dict[str, tuple[str, str]] = {
         "MUSICBRAINZ_PERFORMERID",
         "TXXX:MusicBrainz Performer Id",
     ),
+    # The comment without a description: frames with one (iTunNORM, iTunSMPB) are
+    # player data and stay untouched. Picard uses the same COMMENT and WEBSITE names.
+    "comment": ("COMMENT", "COMM"),
+    # The artist's official web page (ID3 WOAR, a URL frame rather than text).
+    "website": ("WEBSITE", "WOAR"),
     "music_tagger_updated": (
         "MUSIC_TAGGER_UPDATED",
         "TXXX:MUSIC_TAGGER_UPDATED",
@@ -594,12 +599,25 @@ def _mp3_txxx_frames(audio: MP3, canonical: str) -> list[tuple[str, Any]]:
     return found
 
 
+def _mp3_comment_frames(tags: Any) -> list[Any]:
+    """COMM frames with an empty description, in any language."""
+    return [frame for frame in tags.getall("COMM") if frame.desc == ""]
+
+
 def _read_mp3_tags(audio: MP3) -> dict[str, str]:
     if audio.tags is None:
         return {}
     tags: dict[str, str] = {}
     for canonical, (_, id3_key) in FIELD_MAP.items():
-        if id3_key.startswith("TXXX:"):
+        if id3_key == "COMM":
+            comments = _mp3_comment_frames(audio.tags)
+            if comments and comments[0].text:
+                tags[canonical] = str(comments[0].text[0])
+        elif id3_key == "WOAR":
+            websites = audio.tags.getall("WOAR")
+            if websites:
+                tags[canonical] = websites[0].url
+        elif id3_key.startswith("TXXX:"):
             frames = _mp3_txxx_frames(audio, canonical)
             if frames:
                 text = frames[0][1].text
@@ -920,6 +938,17 @@ def _write_mp3_tag(audio: MP3, canonical: str, value: str) -> None:
     id3_key = FIELD_MAP[canonical][1]
     if id3_key.startswith("TXXX:"):
         _write_mp3_txxx(audio, canonical, (value,) if value else ())
+        return
+    if id3_key == "COMM":
+        for frame in _mp3_comment_frames(audio.tags):
+            audio.tags.delall(frame.HashKey)
+        if value:
+            audio.tags.add(COMM(encoding=3, lang="eng", desc="", text=[value]))
+        return
+    if id3_key == "WOAR":
+        audio.tags.delall("WOAR")
+        if value:
+            audio.tags.add(WOAR(url=value))
         return
     if value == "":
         # An empty value deletes the field: every matching frame, not an empty one.

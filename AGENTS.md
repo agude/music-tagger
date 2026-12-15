@@ -289,7 +289,11 @@ Key CLI subcommands, driven by Claude Code in conversation:
     `--set` for separate values of a multi-valued field. `--dry-run` previews
     the changes; `tag`'s overwrite gate and field locks apply. Genre and rating
     fields stay with their dedicated commands. Changes append to the standard
-    change log unless `--log FILE` or `--no-log` is passed.
+    change log unless `--log FILE` or `--no-log` is passed. `comment` is the
+    comment with an empty description (MP3 `COMM`, written with language `eng`;
+    FLAC `COMMENT`); described comments such as iTunes' `iTunNORM` and `iTunSMPB`
+    are never touched. `website` is the artist's web page (MP3 `WOAR`, FLAC
+    `WEBSITE`). Both names follow Picard.
 
 17. `uv run music-tagger cleanup <library-root> [-o PLAN | --apply PLAN]`
     — previews track moves based on album artist, album, the year from
@@ -299,6 +303,15 @@ Key CLI subcommands, driven by Claude Code in conversation:
     to `--apply` to move eligible tracks and sidecars. Apply rechecks the preview
     and rewrites CUE references for renamed tracks. See README for the naming
     rules and review conditions.
+
+18. `uv run music-tagger ape <album-dir> [--clean [--dry-run]]` — lists the
+    APEv2 tag on each MP3 in the album. mp3gain and old players wrote one at the
+    end of the file, and it goes stale because this tool writes only ID3 on MP3:
+    422 of the library's 534 MP3s had one (2026-12-15), holding old artist,
+    genre, and mp3gain ReplayGain values. `--clean` removes every item except
+    `MP3GAIN_*`, mp3gain's record of the gain it wrote into the frames (its undo
+    data), and deletes a tag left empty. ID3 tags and audio are unchanged. Each
+    removed item and its value is logged.
 
 ## Library workflow
 
@@ -369,6 +382,7 @@ Processing the library is staged album by album across sessions:
 
 ```
 src/music_tagger/
+├── ape.py           # List and clean APEv2 tags on MP3 (stale duplicates of ID3)
 ├── tags.py          # Read FLAC, MP3, and M4A tags; write FLAC and MP3 via mutagen
 ├── fileio.py        # Atomic file replacement: temp file, fsync, rename (breaks hard links)
 ├── musicbrainz.py   # MB API client with 1 req/sec rate limiting
@@ -392,7 +406,7 @@ src/music_tagger/
 └── cli/             # Argparse commands, one package per command group
     ├── __init__.py   # main() and the command dispatch table only
     ├── common.py     # Logs, exit codes, gate and warning printers shared by modules
-    ├── tagging.py    # read, match, diff, edit-tags, write-tags, tag, apply, lock, unlock, candidates
+    ├── tagging.py    # read, match, diff, edit-tags, ape, write-tags, tag, apply, lock, unlock, candidates
     ├── library.py    # scan, checklist, path-for, copy, place, rename, art, genre, replaygain
     ├── rip.py        # rip, toc, identify
     ├── ratings.py    # write-ratings, write-stats, nd ratings, nd stats

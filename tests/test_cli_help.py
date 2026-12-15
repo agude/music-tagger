@@ -28,6 +28,7 @@ HELP_CASES: list[list[str]] = [
     ["diff", "--help"],
     ["write-tags", "--help"],
     ["edit-tags", "--help"],
+    ["ape", "--help"],
     ["write-ratings", "--help"],
     ["write-stats", "--help"],
     ["path-for", "--help"],
