@@ -347,7 +347,8 @@ Processing the library is staged album by album across sessions:
 **File locations:**
 - Checklist: `~/Projects/music-tagger/checklist.md`
 - Change log: `~/Projects/music-tagger/changes.log`
-- Library root: `/mnt/synology/media/music`
+- Library root (`<library>` below): the `library` setting; see README.md,
+  "Configuration"
 
 ## Matching rules
 
@@ -490,7 +491,7 @@ Commands:
 
 - `just dump-stats` runs `nd stats`. It exports every song the user can see,
   with ratings, play counts, favorites, and timestamps, to
-  `/mnt/synology/media/music/stats.json`. The whole listing is fetched and
+  `<library>/stats.json`. The whole listing is fetched and
   checked against the server's `x-total-count` before the destination is
   touched. A valid current snapshot is renamed `stats.json.previous`; one
   that does not parse is moved to `stats.json.invalid`, and a read error
@@ -726,9 +727,9 @@ until `--embed --replace` runs again.
 ### Batch (`lyrics-batch`)
 
 ```bash
-uv run music-tagger lyrics-batch "/mnt/synology/media/music/<Artist>" --dry-run
-uv run music-tagger lyrics-batch "/mnt/synology/media/music/<Artist>"           # sidecars + pending
-uv run music-tagger lyrics-batch "/mnt/synology/media/music/<Artist>" --auto --embed  # the usual run
+uv run music-tagger lyrics-batch "<library>/<Artist>" --dry-run
+uv run music-tagger lyrics-batch "<library>/<Artist>"           # sidecars + pending
+uv run music-tagger lyrics-batch "<library>/<Artist>" --auto --embed  # the usual run
 ```
 
 - Per track, using the same selection rules as `lyrics --fetch`:

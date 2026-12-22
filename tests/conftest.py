@@ -58,7 +58,12 @@ def default_lyric_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
 @pytest.fixture(autouse=True)
 def config_file(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Return the path of an absent config file, and hide the user's own settings."""
-    for variable in ("NAVIDROME_URL", "NAVIDROME_USER", "NAVIDROME_PASSWORD"):
+    for variable in (
+        "MUSIC_TAGGER_LIBRARY",
+        "NAVIDROME_URL",
+        "NAVIDROME_USER",
+        "NAVIDROME_PASSWORD",
+    ):
         monkeypatch.delenv(variable, raising=False)
     config_home = tmp_path_factory.mktemp("xdg-config")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(config_home))

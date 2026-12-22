@@ -21,6 +21,18 @@ def config_path() -> Path:
     return base / "music-tagger" / "config.toml"
 
 
+def library_root() -> Path:
+    """Return the root directory of the music library."""
+    setting = _setting(_load_config(), "library", "MUSIC_TAGGER_LIBRARY", "library")
+    try:
+        root = Path(setting).expanduser()
+    except RuntimeError as error:
+        raise ConfigError(f"Cannot expand library path {setting}: {error}") from error
+    if not root.is_absolute():
+        raise ConfigError(f"library must be an absolute path, not {root}.")
+    return root
+
+
 def navidrome_credentials() -> tuple[str, str, str]:
     """Return the Navidrome URL, user, and password.
 

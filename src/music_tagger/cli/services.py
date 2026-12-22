@@ -8,10 +8,11 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from ..config import library_root
 from ..musicbrainz import MusicBrainzClient
 from ..navidrome import NavidromeClient, SongRating
-from .common import _output_json
-from .ratings import _DEFAULT_RATINGS_PATH, _nd_ratings, _nd_stats
+from .common import _LIBRARY_ROOT_HELP, _output_json
+from .ratings import _RATINGS_FILENAME, _nd_ratings, _nd_stats
 
 
 def _mb_search(argv: list[str] | None = None) -> None:
@@ -198,9 +199,9 @@ def _nd_set_rating(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--from",
         type=Path,
-        default=_DEFAULT_RATINGS_PATH,
+        default=None,
         dest="from_file",
-        help=f"Ratings JSON (default: {_DEFAULT_RATINGS_PATH}).",
+        help=f"Ratings JSON (default: {_RATINGS_FILENAME} in {_LIBRARY_ROOT_HELP}).",
     )
     parser.add_argument(
         "--dry-run",
@@ -209,7 +210,8 @@ def _nd_set_rating(argv: list[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
 
-    songs = [SongRating.from_dict(s) for s in json.loads(args.from_file.read_text())]
+    ratings_path = args.from_file or library_root() / _RATINGS_FILENAME
+    songs = [SongRating.from_dict(s) for s in json.loads(ratings_path.read_text())]
 
     if args.dry_run:
         for s in songs:

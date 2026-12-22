@@ -16,8 +16,6 @@ from .lyrics import lyric_sidecars
 from .tagger import WHIPPER_PLACEHOLDERS
 from .tags import AlbumTags, TrackTags, disc_number, parse_position, parse_total
 
-DEFAULT_LIBRARY_ROOT = Path("/mnt/synology/media/music")
-
 
 class PlacementConflictError(ValueError):
     """Two or more sources map to the same destination."""
@@ -125,7 +123,7 @@ _NON_AUDIO_EXTENSIONS = {
 }
 # Deliberately excludes ".m3u": whipper writes a per-album playlist that
 # Navidrome would import as a junk playlist. Curated playlists live in
-# /mnt/synology/media/music/playlists, which is where Navidrome reads them.
+# playlists/ under the library root, which is where Navidrome reads them.
 
 
 def album_sidecars(directory: Path) -> list[Path]:
@@ -138,7 +136,7 @@ def album_sidecars(directory: Path) -> list[Path]:
 
 def compute_placement(
     album: AlbumTags,
-    root: Path = DEFAULT_LIBRARY_ROOT,
+    root: Path,
     include_non_audio: bool = True,
     artist_dir: str | None = None,
     album_dir: str | None = None,

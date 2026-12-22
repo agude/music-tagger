@@ -11,6 +11,7 @@ from pathlib import Path
 import httpx
 from mutagen import MutagenError
 
+from ..config import library_root
 from ..navidrome import NavidromeClient, SongRating
 from ..stats import SnapshotError, SongStats, StatsSnapshot, read_snapshot, write_snapshot_file
 from ..tags import (
@@ -19,7 +20,7 @@ from ..tags import (
     write_rating_to_file,
     write_stats_to_file,
 )
-from .common import _DEFAULT_LIBRARY_ROOT, _add_log_arguments, _BatchLog, _log_path, _output_json
+from .common import _LIBRARY_ROOT_HELP, _add_log_arguments, _BatchLog, _log_path, _output_json
 
 # write-stats lists at most this many missing files, then a count of the rest.
 _MAX_LISTED_MISSING = 20
@@ -33,10 +34,10 @@ _DEFAULT_LIBRARY = "Music Library"
 _ALL_LIBRARIES = "all"
 
 
-_DEFAULT_RATINGS_PATH = _DEFAULT_LIBRARY_ROOT / "ratings.json"
+_RATINGS_FILENAME = "ratings.json"
 
 
-_DEFAULT_STATS_PATH = _DEFAULT_LIBRARY_ROOT / "stats.json"
+_STATS_FILENAME = "stats.json"
 
 
 def _resolve_song_path(root: Path, relative: str) -> Path | None:
@@ -68,15 +69,15 @@ def _write_ratings(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--from",
         type=Path,
-        default=_DEFAULT_RATINGS_PATH,
+        default=None,
         dest="from_file",
-        help=f"Ratings JSON (default: {_DEFAULT_RATINGS_PATH}).",
+        help=f"Ratings JSON (default: {_RATINGS_FILENAME} in {_LIBRARY_ROOT_HELP}).",
     )
     parser.add_argument(
         "--root",
         type=Path,
-        default=_DEFAULT_LIBRARY_ROOT,
-        help=f"Library root to resolve paths (default: {_DEFAULT_LIBRARY_ROOT}).",
+        default=None,
+        help=f"Library root to resolve paths (default: {_LIBRARY_ROOT_HELP}).",
     )
     parser.add_argument(
         "--dry-run",
@@ -87,10 +88,11 @@ def _write_ratings(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     log_path = _log_path(args)
 
-    songs = [SongRating.from_dict(s) for s in json.loads(args.from_file.read_text())]
+    ratings_path = args.from_file or library_root() / _RATINGS_FILENAME
+    songs = [SongRating.from_dict(s) for s in json.loads(ratings_path.read_text())]
 
     # Check every path before the first write: one bad path stops the whole run.
-    root = args.root.resolve()
+    root = (args.root or library_root()).resolve()
     targets: list[tuple[SongRating, Path]] = []
     outside: list[str] = []
     for song in songs:
@@ -180,15 +182,15 @@ def _write_stats(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--from",
         type=Path,
-        default=_DEFAULT_STATS_PATH,
+        default=None,
         dest="from_file",
-        help=f"Statistics snapshot (default: {_DEFAULT_STATS_PATH}).",
+        help=f"Statistics snapshot (default: {_STATS_FILENAME} in {_LIBRARY_ROOT_HELP}).",
     )
     parser.add_argument(
         "--root",
         type=Path,
-        default=_DEFAULT_LIBRARY_ROOT,
-        help=f"Library root to resolve paths (default: {_DEFAULT_LIBRARY_ROOT}).",
+        default=None,
+        help=f"Library root to resolve paths (default: {_LIBRARY_ROOT_HELP}).",
     )
     parser.add_argument(
         "--dry-run",
@@ -217,15 +219,16 @@ def _write_stats(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     log_path = _log_path(args)
 
+    snapshot_path = args.from_file or library_root() / _STATS_FILENAME
     try:
-        snapshot = read_snapshot(args.from_file)
+        snapshot = read_snapshot(snapshot_path)
     except SnapshotError as exc:
         print(f"Error: {exc}. Nothing written.", file=sys.stderr)
         sys.exit(1)
 
     # Filter first, so songs outside the library are never checked against --root.
     # Check every path before the first write: one bad path stops the whole run.
-    root = args.root.resolve()
+    root = (args.root or library_root()).resolve()
     targets: list[tuple[SongStats, Path]] = []
     outside: list[str] = []
     other_library = unlabelled = 0
@@ -274,7 +277,7 @@ def _write_stats(argv: list[str] | None = None) -> None:
             "## Statistics",
             "",
             f"- **Date:** {timestamp}",
-            f"- **Snapshot:** {args.from_file}",
+            f"- **Snapshot:** {snapshot_path}",
             "",
         ],
     )
@@ -358,14 +361,15 @@ def _nd_ratings(argv: list[str] | None = None) -> None:
         "-o",
         "--out",
         type=Path,
-        default=_DEFAULT_RATINGS_PATH,
-        help=f"Output JSON file (default: {_DEFAULT_RATINGS_PATH}).",
+        default=None,
+        help=f"Output JSON file (default: {_RATINGS_FILENAME} in {_LIBRARY_ROOT_HELP}).",
     )
     args = parser.parse_args(argv)
 
-    if not args.out.parent.is_dir():
-        print(f"Error: output directory does not exist: {args.out.parent}", file=sys.stderr)
-        if args.out == _DEFAULT_RATINGS_PATH:
+    out = args.out or library_root() / _RATINGS_FILENAME
+    if not out.parent.is_dir():
+        print(f"Error: output directory does not exist: {out.parent}", file=sys.stderr)
+        if args.out is None:
             print("Check that the music library is mounted.", file=sys.stderr)
         sys.exit(1)
 
@@ -383,7 +387,7 @@ def _nd_ratings(argv: list[str] | None = None) -> None:
         f"{len(songs)} song(s): {rated} rated, {starred} starred",
     ]
 
-    _output_json(data, args.out, "\n".join(lines))
+    _output_json(data, out, "\n".join(lines))
 
 
 def _nd_stats(argv: list[str] | None = None) -> None:
@@ -398,8 +402,8 @@ def _nd_stats(argv: list[str] | None = None) -> None:
         "-o",
         "--out",
         type=Path,
-        default=_DEFAULT_STATS_PATH,
-        help=f"Output snapshot file (default: {_DEFAULT_STATS_PATH}).",
+        default=None,
+        help=f"Output snapshot file (default: {_STATS_FILENAME} in {_LIBRARY_ROOT_HELP}).",
     )
     parser.add_argument(
         "--force",
@@ -411,9 +415,10 @@ def _nd_stats(argv: list[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
 
-    if not args.out.parent.is_dir():
-        print(f"Error: output directory does not exist: {args.out.parent}", file=sys.stderr)
-        if args.out == _DEFAULT_STATS_PATH:
+    out = args.out or library_root() / _STATS_FILENAME
+    if not out.parent.is_dir():
+        print(f"Error: output directory does not exist: {out.parent}", file=sys.stderr)
+        if args.out is None:
             print("Check that the music library is mounted.", file=sys.stderr)
         sys.exit(1)
 
@@ -433,12 +438,12 @@ def _nd_stats(argv: list[str] | None = None) -> None:
         songs=tuple(songs),
     )
     try:
-        write_snapshot_file(snapshot, args.out, force=args.force)
+        write_snapshot_file(snapshot, out, force=args.force)
     except SnapshotError as exc:
         print(f"Error: no file written: {exc}", file=sys.stderr)
         sys.exit(1)
     except OSError as exc:
-        print(f"Error: could not write {args.out}: {exc}", file=sys.stderr)
+        print(f"Error: could not write {out}: {exc}", file=sys.stderr)
         sys.exit(1)
 
     rated = sum(1 for s in songs if s.rating)
@@ -446,5 +451,5 @@ def _nd_stats(argv: list[str] | None = None) -> None:
     starred = sum(1 for s in songs if s.starred)
     print(
         f"Exported {len(songs)} song(s): {rated} rated, {played} played, "
-        f"{starred} starred, to {args.out}"
+        f"{starred} starred, to {out}"
     )

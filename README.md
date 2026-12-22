@@ -122,6 +122,8 @@ Settings are read from `$XDG_CONFIG_HOME/music-tagger/config.toml`, by default
 `~/.config/music-tagger/config.toml`:
 
 ```toml
+library = "/path/to/music"
+
 [navidrome]
 url = "http://localhost:4533"
 user = "USER"
@@ -132,8 +134,10 @@ password_command = ["COMMAND", "ARGUMENT"]
 such as a password manager's command-line tool. To store the password in the
 file instead, set `password` and restrict the file with `chmod 600`.
 
-An environment variable overrides the matching setting: `NAVIDROME_URL`,
-`NAVIDROME_USER`, or `NAVIDROME_PASSWORD`.
+An environment variable overrides the matching setting: `MUSIC_TAGGER_LIBRARY`,
+`NAVIDROME_URL`, `NAVIDROME_USER`, or `NAVIDROME_PASSWORD`. A command's `--root`
+option overrides `library`, except that `write-stats` and `write-ratings` still
+read their JSON file from the configured library unless `--from` is given.
 
 ## Ratings and play counts
 

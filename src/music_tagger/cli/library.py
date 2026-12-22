@@ -15,6 +15,7 @@ from pathlib import Path
 from mutagen import MutagenError
 
 from ..checklist import Checklist, ChecklistEntry
+from ..config import library_root
 from ..coverart import (
     ArtResult,
     EmbeddedCover,
@@ -48,7 +49,7 @@ from ..tags import (
     read_album,
 )
 from .common import (
-    _DEFAULT_LIBRARY_ROOT,
+    _LIBRARY_ROOT_HELP,
     _add_log_arguments,
     _exit_if_unreadable,
     _log_path,
@@ -264,7 +265,7 @@ def _path_for(argv: list[str] | None = None) -> None:
         "--root",
         type=Path,
         default=None,
-        help="Library root (default: /mnt/synology/media/music).",
+        help=f"Library root (default: {_LIBRARY_ROOT_HELP}).",
     )
     parser.add_argument(
         "-o",
@@ -277,12 +278,8 @@ def _path_for(argv: list[str] | None = None) -> None:
 
     album = AlbumTags.from_dict(json.loads(args.evidence.read_text()))
 
-    kwargs = {}
-    if args.root:
-        kwargs["root"] = args.root
-
     try:
-        plan = compute_placement(album, **kwargs)
+        plan = compute_placement(album, root=args.root or library_root())
     except PlacementConflictError as error:
         print(f"Error: {error}", file=sys.stderr)
         sys.exit(1)
@@ -571,8 +568,8 @@ def _genre(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--root",
         type=Path,
-        default=_DEFAULT_LIBRARY_ROOT,
-        help=f"Library root for --list and --artist (default: {_DEFAULT_LIBRARY_ROOT}).",
+        default=None,
+        help=f"Library root for --list and --artist (default: {_LIBRARY_ROOT_HELP}).",
     )
     parser.add_argument(
         "--dry-run", action="store_true", help="Show what would change without writing."
@@ -581,11 +578,11 @@ def _genre(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
 
     if args.artist is not None:
-        _print_artist_genres(args.root, args.artist)
+        _print_artist_genres(args.root or library_root(), args.artist)
         return
 
     if args.list:
-        genres, unreadable = _scan_library_genres(args.root)
+        genres, unreadable = _scan_library_genres(args.root or library_root())
         if unreadable:
             names = ", ".join(path.name for path in unreadable)
             print(f"Warning: {len(unreadable)} unreadable file(s): {names}", file=sys.stderr)
@@ -999,8 +996,8 @@ def _place(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--root",
         type=Path,
-        default=_DEFAULT_LIBRARY_ROOT,
-        help=f"Library root (default: {_DEFAULT_LIBRARY_ROOT}).",
+        default=None,
+        help=f"Library root (default: {_LIBRARY_ROOT_HELP}).",
     )
     parser.add_argument("--artist-dir", default=None, help="Override the artist directory name.")
     parser.add_argument("--album-dir", default=None, help="Override the album directory name.")
@@ -1024,7 +1021,10 @@ def _place(argv: list[str] | None = None) -> None:
 
     try:
         plan = compute_placement(
-            album, root=args.root, artist_dir=args.artist_dir, album_dir=args.album_dir
+            album,
+            root=args.root or library_root(),
+            artist_dir=args.artist_dir,
+            album_dir=args.album_dir,
         )
     except PlacementConflictError as error:
         print(f"Error: {error}", file=sys.stderr)

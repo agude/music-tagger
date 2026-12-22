@@ -15,7 +15,7 @@ from ..placement import PlacementPlan
 from ..tagger import AlbumResult, TrackDiff, overwrites_needing_review
 from ..tags import RETIRED_ALIAS_KEYS, AlbumTags, TagChange, TrackTags
 
-_DEFAULT_LIBRARY_ROOT = Path("/mnt/synology/media/music")
+_LIBRARY_ROOT_HELP = "the configured library"
 
 
 _LOG_ENV_VAR = "MUSIC_TAGGER_LOG"
