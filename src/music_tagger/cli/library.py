@@ -1012,6 +1012,12 @@ def _place(argv: list[str] | None = None) -> None:
     _add_log_arguments(parser)
     args = parser.parse_args(argv)
 
+    root = args.root or library_root()
+    if not root.is_dir():
+        # Creating it would hide an unmounted share or a mistyped path.
+        print(f"Error: library root does not exist: {root}", file=sys.stderr)
+        sys.exit(1)
+
     source: Path = args.path.resolve()
     album = read_album(source)
     _exit_if_unreadable(album)
@@ -1022,7 +1028,7 @@ def _place(argv: list[str] | None = None) -> None:
     try:
         plan = compute_placement(
             album,
-            root=args.root or library_root(),
+            root=root,
             artist_dir=args.artist_dir,
             album_dir=args.album_dir,
         )

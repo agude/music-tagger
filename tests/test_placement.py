@@ -424,6 +424,13 @@ class TestPlacementOverrides:
 class TestPlaceSourceCleanup:
     AUDIO = ("01 - Track 1.flac", "02 - Track 2.flac", "03 - Track 3.flac")
 
+    @pytest.fixture(autouse=True)
+    def library(self, tmp_path: Path) -> Path:
+        """Create the library root, which `place` requires."""
+        library = tmp_path / "library"
+        library.mkdir()
+        return library
+
     def _run_place(self, args: list[str], temp_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         from music_tagger.cli.library import _place
 
@@ -469,12 +476,13 @@ class TestPlaceSourceCleanup:
         self, flac_album: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         library = flac_album / "lib"
+        library.mkdir()
 
         with pytest.raises(SystemExit) as exc:
             self._run_place([str(flac_album), "--root", str(library)], tmp_path, monkeypatch)
 
         assert exc.value.code == 1
-        assert not library.exists()
+        assert not list(library.iterdir())
         assert all((flac_album / name).exists() for name in self.AUDIO)
 
     def test_source_equal_to_temp_root_is_not_removed(

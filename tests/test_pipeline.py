@@ -210,6 +210,13 @@ def staging(tmp_path: Path, flac_album: Path, monkeypatch: pytest.MonkeyPatch) -
 
 
 class TestPlaceCommand:
+    @pytest.fixture(autouse=True)
+    def library(self, tmp_path: Path) -> Path:
+        """Create the library root, which `place` requires."""
+        library = tmp_path / "library"
+        library.mkdir()
+        return library
+
     def test_copies_and_removes_staging(self, staging: Path, tmp_path: Path) -> None:
         root = tmp_path / "library"
 
@@ -252,7 +259,7 @@ class TestPlaceCommand:
 
         _place([str(staging), "--root", str(root), "--dry-run"])
 
-        assert not root.exists()
+        assert not list(root.iterdir())
         assert staging.exists()
         out = capsys.readouterr().out  # type: ignore[attr-defined]
         assert str(root / "Eagles" / "Desperado (1973)") in out
@@ -389,6 +396,13 @@ class TestApplyCoverChecks:
 
 
 class TestPlaceProgress:
+    @pytest.fixture(autouse=True)
+    def library(self, tmp_path: Path) -> Path:
+        """Create the library root, which `place` requires."""
+        library = tmp_path / "library"
+        library.mkdir()
+        return library
+
     def test_prints_a_line_per_file(self, staging: Path, tmp_path: Path, capsys: object) -> None:
         _place([str(staging), "--root", str(tmp_path / "library")])
 

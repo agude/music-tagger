@@ -203,6 +203,22 @@ class TestPlaceUsesConfiguredLibrary:
         main(["place", str(flac_album), "--root", str(library), "--dry-run"])
         assert f"Destination: {library}/" in capsys.readouterr().out
 
+    @pytest.mark.parametrize("options", [[], ["--dry-run"]])
+    def test_library_that_does_not_exist_is_refused(
+        self,
+        options: list[str],
+        flac_album: Path,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        library = tmp_path / "unmounted"
+        with pytest.raises(SystemExit) as raised:
+            main(["place", str(flac_album), "--root", str(library), "--no-log", *options])
+        assert raised.value.code == 1
+        assert "does not exist" in capsys.readouterr().err
+        assert not library.exists()
+        assert list(flac_album.glob("*.flac"))
+
     def test_missing_library_stops_before_copying(
         self, flac_album: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:

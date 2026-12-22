@@ -219,7 +219,8 @@ Key CLI subcommands, driven by Claude Code in conversation:
 
 11. `uv run music-tagger place <album-dir> [--root <dir>] [--artist-dir <name>] [--album-dir <name>] [--merge] [--dry-run]`
     — copies a finished album into the library with SHA-256 verification.
-    Refuses an existing album directory unless `--merge` (existing files are
+    Refuses a library root that does not exist, also with `--dry-run`, because
+    the share may be unmounted. Refuses an existing album directory unless `--merge` (existing files are
     kept). Prints a flushed `[N/total] <file>: copied` line as each file is
     verified. Refuses a destination inside the source, and refuses (exit 1, dry run
     included, nothing copied) when two sources map to one destination, compared
