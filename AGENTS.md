@@ -486,7 +486,7 @@ src/music_tagger/
 Navidrome is the source of truth. Files carry a copy of each song's rating
 and play count, so other players and the NAS see them.
 
-Commands (all through `just`, which loads `.env`):
+Commands:
 
 - `just dump-stats` runs `nd stats`. It exports every song the user can see,
   with ratings, play counts, favorites, and timestamps, to
@@ -1022,22 +1022,18 @@ output. `write_tags` raising `NotImplementedError` for M4A is the pattern.
 - `libdiscid-dev` — disc ID computation (required by Python `discid` package)
 - `rsgain` — ReplayGain 2.0 loudness scanning and tagging (for `replaygain`)
 
-**Navidrome credentials** (for `nd rescan`):
-Set these environment variables (e.g. in `.env` or shell profile):
-- `NAVIDROME_URL` — Navidrome server URL (e.g. `http://localhost:4533`)
-- `NAVIDROME_USER` — Navidrome username
-- `NAVIDROME_PASSWORD` — Navidrome password
+**Configuration:** README.md, "Configuration", documents the config file and
+the environment variables that override it. `config.py` implements it.
 
-Store the password **unquoted** in `.env` — most loaders treat quotes as
-literal characters. The plaintext never goes over the wire: `_auth_params`
-generates a random salt per request and sends `t=md5(password+salt)&s=<salt>`,
-hashing fresh each call.
-
-**The CLI does not load `.env` itself.** Only the `just` recipes do
-(`set dotenv-load := true`), so a bare `music-tagger nd ratings` fails with
-"Set NAVIDROME_URL…". Use the recipes. For a command without a recipe,
-`just --command uv run music-tagger nd rescan` runs it with `.env` loaded
-and prints no credentials.
+- `password_command` runs only for commands that contact Navidrome, and only
+  when `NAVIDROME_PASSWORD` is unset. It can prompt the user.
+- A failed `password_command` stops the run. Nothing falls back to another
+  credential.
+- Nothing loads a `.env` file. The `just` recipes and the CLI read the same
+  settings.
+- Subsonic API calls send a salted hash (`_auth_params`). The native API
+  login that `nd ratings` and `nd stats` use sends the plaintext password, so
+  over `http` it is readable on the network.
 
 ## Operations
 

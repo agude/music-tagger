@@ -116,6 +116,25 @@ in `FILE`, a JSON array of absolute paths from the plan. The command rechecks ea
 selected album before moving files. Pass `--log FILE` to append completed moves to a
 JSON Lines log outside the library.
 
+## Configuration
+
+Settings are read from `$XDG_CONFIG_HOME/music-tagger/config.toml`, by default
+`~/.config/music-tagger/config.toml`:
+
+```toml
+[navidrome]
+url = "http://localhost:4533"
+user = "USER"
+password_command = ["COMMAND", "ARGUMENT"]
+```
+
+`password_command` runs a program, without a shell, that prints the password,
+such as a password manager's command-line tool. To store the password in the
+file instead, set `password` and restrict the file with `chmod 600`.
+
+An environment variable overrides the matching setting: `NAVIDROME_URL`,
+`NAVIDROME_USER`, or `NAVIDROME_PASSWORD`.
+
 ## Ratings and play counts
 
 Navidrome is the source of truth. Export a snapshot, then write it into the

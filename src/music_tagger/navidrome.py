@@ -3,28 +3,17 @@
 from __future__ import annotations
 
 import hashlib
-import os
 import secrets
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
 
+from .config import navidrome_credentials
 from .stats import SongStats
 
 SUBSONIC_API_VERSION = "1.16.1"
 CLIENT_NAME = "music-tagger"
-
-
-def _get_config() -> tuple[str, str, str]:
-    url = os.environ.get("NAVIDROME_URL", "")
-    user = os.environ.get("NAVIDROME_USER", "")
-    password = os.environ.get("NAVIDROME_PASSWORD", "")
-    if not url or not user or not password:
-        raise RuntimeError(
-            "Set NAVIDROME_URL, NAVIDROME_USER, and NAVIDROME_PASSWORD environment variables."
-        )
-    return url.rstrip("/"), user, password
 
 
 def _reported_total(resp: httpx.Response) -> int:
@@ -114,7 +103,7 @@ class NavidromeClient:
             self._user = user
             self._password = password
         else:
-            self._url, self._user, self._password = _get_config()
+            self._url, self._user, self._password = navidrome_credentials()
         self._client = httpx.Client(timeout=30.0)
 
     @property

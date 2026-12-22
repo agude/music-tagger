@@ -53,3 +53,15 @@ def default_lyric_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     """Point the default lyric pending and decisions files at temp files."""
     monkeypatch.setenv("MUSIC_TAGGER_LYRICS_PENDING", str(tmp_path / "lyrics-pending.json"))
     monkeypatch.setenv("MUSIC_TAGGER_LYRICS_DECISIONS", str(tmp_path / "lyrics-decisions.json"))
+
+
+@pytest.fixture(autouse=True)
+def config_file(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Return the path of an absent config file, and hide the user's own settings."""
+    for variable in ("NAVIDROME_URL", "NAVIDROME_USER", "NAVIDROME_PASSWORD"):
+        monkeypatch.delenv(variable, raising=False)
+    config_home = tmp_path_factory.mktemp("xdg-config")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(config_home))
+    path = config_home / "music-tagger" / "config.toml"
+    path.parent.mkdir()
+    return path

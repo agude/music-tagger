@@ -6,6 +6,7 @@ import io
 import sys
 from collections.abc import Callable
 
+from ..config import ConfigError
 from .batch_dry_run import _batch_dry_run
 from .cleanup_cmd import _cleanup
 from .library import _art, _checklist, _copy, _genre, _path_for, _place, _rename, _replaygain, _scan
@@ -104,7 +105,11 @@ def main(argv: list[str] | None = None) -> None:
 
     if command in commands:
         _, handler = commands[command]
-        handler(remaining)
+        try:
+            handler(remaining)
+        except ConfigError as error:
+            print(f"Error: {error}", file=sys.stderr)
+            sys.exit(1)
     else:
         print(f"music-tagger: unknown command '{command}'", file=sys.stderr)
         _print_main_help()

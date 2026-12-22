@@ -61,14 +61,13 @@ class TestNavidromeClient:
         ):
             client.start_scan()
 
-    def test_trailing_slash_in_env_url_is_not_doubled(self) -> None:
-        env = {
-            "NAVIDROME_URL": "http://localhost:4533/",
-            "NAVIDROME_USER": "admin",
-            "NAVIDROME_PASSWORD": "secret",
-        }
-        with patch.dict("os.environ", env, clear=True):
-            client = NavidromeClient()
+    def test_trailing_slash_in_env_url_is_not_doubled(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("NAVIDROME_URL", "http://localhost:4533/")
+        monkeypatch.setenv("NAVIDROME_USER", "admin")
+        monkeypatch.setenv("NAVIDROME_PASSWORD", "secret")
+        client = NavidromeClient()
         response_data = {"subsonic-response": {"status": "ok", "scanStatus": {"scanning": False}}}
         request = httpx.Request("GET", "http://localhost:4533/rest/startScan")
         mock_resp = httpx.Response(200, json=response_data, request=request)
@@ -79,10 +78,7 @@ class TestNavidromeClient:
         assert get.call_args.args[0] == "http://localhost:4533/rest/startScan"
 
     def test_missing_env_vars(self) -> None:
-        with (
-            patch.dict("os.environ", {}, clear=True),
-            pytest.raises(RuntimeError, match="NAVIDROME_URL"),
-        ):
+        with pytest.raises(RuntimeError, match="NAVIDROME_URL"):
             NavidromeClient()
 
 
