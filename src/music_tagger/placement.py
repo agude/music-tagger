@@ -69,6 +69,20 @@ def sanitize_name(name: str, budget: int = MAX_NAME_BYTES) -> str:
     return name or "_"
 
 
+# Checked in this order, so a reissue is filed under the album's original year.
+YEAR_TAGS = ("originaldate", "date", "releasedate")
+_LEADING_YEAR = re.compile(r"[0-9]{4}(?=\D|$)")
+
+
+def track_year(track: TrackTags) -> str:
+    """The year for the track's album directory, or "" when no date tag starts with one."""
+    for field_name in YEAR_TAGS:
+        value = track.tags.get(field_name, "").strip()
+        if match := _LEADING_YEAR.match(value):
+            return match[0]
+    return ""
+
+
 def album_path(root: Path, artist: str, album: str, year: str = "") -> Path:
     """Build the standard artist and album directory path."""
     year_suffix = f" ({year})" if year else ""
@@ -151,7 +165,7 @@ def compute_placement(
         destination = root / sanitize_name(artist_name) / sanitize_name(album_dir)
     else:
         destination = album_path(
-            root, artist_name, album.album or "Unknown Album", _extract_year(album)
+            root, artist_name, album.album or "Unknown Album", _album_year(album)
         )
 
     multi_disc = is_multi_disc(album)
@@ -257,12 +271,8 @@ def unknown_disc_file_renames(album: AlbumTags) -> list[tuple[Path, Path]]:
     return renames
 
 
-def _extract_year(album: AlbumTags) -> str:
-    for track in album.tracks:
-        date = track.tags.get("date", "")
-        if date and len(date) >= 4:
-            return date[:4]
-    return ""
+def _album_year(album: AlbumTags) -> str:
+    return next((year for track in album.tracks if (year := track_year(track))), "")
 
 
 @dataclass

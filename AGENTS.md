@@ -219,6 +219,8 @@ Key CLI subcommands, driven by Claude Code in conversation:
 
 11. `uv run music-tagger place <album-dir> [--root <dir>] [--artist-dir <name>] [--album-dir <name>] [--merge] [--dry-run]`
     — copies a finished album into the library with SHA-256 verification.
+    The directory is `Artist/Album (Year)`, with the year from `ORIGINALDATE`,
+    `DATE`, or `RELEASEDATE` in that order, the same rule as `cleanup`.
     Refuses a library root that does not exist, also with `--dry-run`, because
     the share may be unmounted. Refuses an existing album directory unless `--merge` (existing files are
     kept). Prints a flushed `[N/total] <file>: copied` line as each file is
@@ -873,8 +875,8 @@ inspection write no log. `lyrics-batch` follows the same rule.
   `first_release_date`. Whipper writes the release date into `DATE` on a
   matched rip, so a value equal to this release's date (when that differs from
   `first_release_date`) is replaced with `first_release_date`, without review.
-  Otherwise the reissue's year names the library folder: `Dixie Chicken (2023)`
-  instead of `(1973)`.
+  Otherwise `DATE` would keep the reissue's year: 2023 instead of 1973 for
+  *Dixie Chicken*.
 - FLAC `totaldiscs` is read from `DISCTOTAL`, else `TOTALDISCS` (whipper writes
   only `DISCTOTAL`, counting every medium of the release, DVDs included; a stale
   `TOTALDISCS` never hides it). `DISCTOTAL` is an alias (above): a write also

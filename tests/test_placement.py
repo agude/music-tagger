@@ -111,6 +111,26 @@ class TestComputePlacement:
         assert plan.mappings[0].dest.name == "1-01. Disc 1 Track 1.flac"
         assert plan.mappings[1].dest.name == "2-01. Disc 2 Track 1.flac"
 
+    @pytest.mark.parametrize(
+        ("dates", "folder"),
+        [
+            (
+                {"originaldate": "2010", "date": "2012", "releasedate": "2013-12-03"},
+                "Album (2010)",
+            ),
+            ({"date": "2012", "releasedate": "2013-12-03"}, "Album (2012)"),
+            ({"releasedate": "2013-12-03"}, "Album (2013)"),
+        ],
+    )
+    def test_folder_year_prefers_original_date(self, dates: dict[str, str], folder: str) -> None:
+        tags = {"tracknumber": "1", "title": "Song", "albumartist": "Artist", "album": "Album"}
+        track = TrackTags(path=Path("/rips/01.flac"), tags=tags | dates, format="flac")
+        album = AlbumTags(directory=Path("/rips"), tracks=[track])
+
+        plan = compute_placement(album, root=Path("/music"))
+
+        assert plan.album_dir == Path("/music/Artist") / folder
+
     def test_no_date(self) -> None:
         tracks = [
             TrackTags(

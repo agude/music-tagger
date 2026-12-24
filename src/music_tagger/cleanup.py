@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -15,19 +14,19 @@ from .cue import cue_with_renamed_files
 from .fileio import move_files, write_temp_file
 from .lyrics import lyric_sidecars
 from .placement import (
+    YEAR_TAGS,
     FileMapping,
     album_path,
     album_sidecars,
     find_destination_conflicts,
     is_multi_disc,
     track_filename,
+    track_year,
 )
 from .tags import AUDIO_EXTENSIONS, AlbumTags, TrackTags, disc_number, parse_position, read_album
 
 _REQUIRED_TAGS = ("albumartist", "album", "title")
-_YEAR_TAGS = ("originaldate", "date", "releasedate")
-_NAMING_TAGS = (*_REQUIRED_TAGS, *_YEAR_TAGS, "discnumber", "totaldiscs", "tracknumber")
-_YEAR = re.compile(r"[0-9]{4}(?=\D|$)")
+_NAMING_TAGS = (*_REQUIRED_TAGS, *YEAR_TAGS, "discnumber", "totaldiscs", "tracknumber")
 
 
 @dataclass
@@ -69,16 +68,8 @@ class CleanupPlan:
         }
 
 
-def _year(track: TrackTags) -> str:
-    for field_name in _YEAR_TAGS:
-        value = track.tags.get(field_name, "").strip()
-        if match := _YEAR.match(value):
-            return match[0]
-    return ""
-
-
 def _album_identity(track: TrackTags) -> tuple[str, str, str]:
-    return track.tags["albumartist"], track.tags["album"], _year(track)
+    return track.tags["albumartist"], track.tags["album"], track_year(track)
 
 
 def _invalid_tags(track: TrackTags) -> list[str]:
